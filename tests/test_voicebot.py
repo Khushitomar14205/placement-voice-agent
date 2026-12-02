@@ -346,3 +346,45 @@ def test_chunking_rules():
             raw = base64.b64decode(c)
             assert len(raw) % 320 == 0, size
             assert 3200 <= len(raw) <= 100 * 1024, (size, len(raw))
+
+
+def test_greeting_served_from_cache_without_tts(tmp_path, monkeypatch):
+    """Cached greeting streams at once and never calls TTS (the fix
+    for the ~22 s first-greeting delay on a real call: Sarvam's cold
+    TTS start is slower than Exotel's 10 s session limit)."""
+    import asyncio
+
+    from app.dialogue import reply as dialogue_reply
+
+    db_path = str(tmp_path / "cache.db")
+    dbmod.init_db(db_path)
+    cached_pcm = make_pcm(0.4)
+    greeting = dialogue_reply("greeting", "en")
+    monkeypatch.setitem(voicebot.GREETING_CACHE, (greeting, "en"), cached_pcm)
+    fake_tts = FakeTTS()
+
+    async def _run():
+        sent = []
+
+        async def _send(event):
+            sent.append(event)
+
+        call = voicebot.VoicebotCall(
+            "vb-test-cache", "+919999999999", _send,
+            FakeSTT([]), fake_tts, db_path=db_path)
+        status, tts_ms = await call.speak(greeting, language="en")
+        return status, tts_ms, sent
+
+    status, tts_ms, sent = asyncio.run(_run())
+    assert status == "done"
+    assert tts_ms == 0.0
+    assert fake_tts.calls == []  # TTS never called for a cached greeting
+    assert sent and sent[0]["event"] == "media"
+
+
+def test_passthru_accepts_get(client):
+    """Exotel's Passthru applet calls the URL with GET (observed
+    405 Method Not Allowed on the real call): both methods must work."""
+    resp = client.get("/voicebot/passthru?CallSid=vb-test-1&CallStatus=completed")
+    assert resp.status_code == 200
+    assert resp.json()["ok"] is True

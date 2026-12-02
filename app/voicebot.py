@@ -33,6 +33,12 @@ Honest limitations (do not hide these):
   per-turn numbers in the log will show the real cost.
 - Sarvam TTS returns MP3; Exotel needs raw PCM. We convert with
   ffmpeg (must be installed on the machine running this server).
+- Sarvam's FIRST TTS call of a session is slow (~15 s cold start;
+  measured 22 s to first greeting audio on the laptop path) and
+  Exotel fails the Voicebot session if the bot does not respond
+  within 10 s — so the two fixed greetings are pre-synthesised at
+  startup and cached (GREETING_CACHE); speak() serves them from the
+  cache, and later turns use live TTS (warm by then, ~2-3 s).
 - Without a Sarvam key there is NO spoken reply at all. The stream
   is then closed cleanly with the reason logged — a live caller is
   never left in silence, and the DTMF flow is the fallback.
@@ -80,6 +86,13 @@ MAX_UTTERANCE_S = 15              # force-process a very long utterance
 NO_INPUT_MS = 8000                # no audio after a reply -> re-prompt once
 VOICEBOT_TOKEN = os.getenv("VOICEBOT_TOKEN", "")
 VOICEBOT_PORT = int(os.getenv("VOICEBOT_PORT", "8001"))
+
+# Pre-synthesised greeting audio: (text, lang) -> raw 8 kHz PCM bytes.
+# Filled at startup by _warm_greeting_cache(); speak() serves a
+# cached greeting instead of calling TTS, so the first chunk streams
+# in <1 s instead of after Sarvam's ~15-22 s cold start. Empty when
+# warm-up has not run (or failed): speak() then falls back to live TTS.
+GREETING_CACHE = {}
 
 STUDENTS = load_students()
 DRIVES = load_drives()
@@ -346,7 +359,12 @@ class VoicebotCall:
         endpoint keeps reading media events while this streams.
         """
         lang = language or self.state.language
-        pcm, tts_ms = await self.tts.synthesize(text, lang)
+        cached = GREETING_CACHE.get((text, lang))
+        if cached is not None:
+            # Pre-synthesised greeting: stream it at once, no TTS call.
+            pcm, tts_ms = cached, 0.0
+        else:
+            pcm, tts_ms = await self.tts.synthesize(text, lang)
         if pcm is None:
             return "failed", tts_ms
         self.speaking = True
@@ -639,16 +657,47 @@ def _event_field(event, *names):
 async def health():
     return {"status": "ok", "service": "exotel-voicebot",
             "sarvam_configured": config.SARVAM_CONFIGURED,
+            "greeting_cached": sorted({lang for (_t, lang) in GREETING_CACHE}),
             "active_calls": len(ACTIVE_CALLS)}
 
 
+async def _warm_greeting_cache():
+    """Pre-synthesise the two fixed greetings at startup (background).
+
+    Sarvam's first TTS call of a session takes ~15 s (measured 22 s
+    to first greeting audio on the laptop path) and Exotel fails the
+    session after 10 s of silence — so a live-synthesised greeting
+    can never reach a real caller in time. The first call here also
+    warms Sarvam, so later live turns are fast (~2-3 s). Failures
+    leave the cache empty and speak() falls back to live TTS.
+    """
+    if not config.SARVAM_CONFIGURED:
+        return
+    client = SarvamTTSClient()
+    for lang in ("en", "hi"):
+        try:
+            text = reply("greeting", lang)
+            pcm, _ms = await client.synthesize(text, lang)
+            if pcm:
+                GREETING_CACHE[(text, lang)] = pcm
+        except Exception:
+            continue
+
+
+@app.on_event("startup")
+async def _startup_warm_cache():
+    asyncio.create_task(_warm_greeting_cache())
+
+
 @app.post("/voicebot/passthru")
+@app.get("/voicebot/passthru")
 async def voicebot_passthru(request: Request):
-    """Passthru target for the Voicebot flow: Exotel POSTs call metadata
-    here after the Voicebot applet (recording URL when Record is on).
-    Accepts form or JSON. This endpoint exists — unlike a generic
-    /exotel/passthru, which does not exist in this repo."""
-    data = {}
+    """Passthru target for the Voicebot flow: Exotel calls this URL
+    after the Voicebot applet (recording URL when Record is on).
+    Exotel sends a GET here, so both methods are accepted; data is
+    read from query params, form or JSON. This endpoint exists —
+    unlike a generic /exotel/passthru, which does not exist in this repo."""
+    data = dict(request.query_params)
     try:
         form = await request.form()
         data.update({k: str(v) for k, v in form.items()})
@@ -684,6 +733,8 @@ async def stream_endpoint(websocket: WebSocket):
     # as ?token=... in the wss URL. Unset token = dev only, documented.
     token = websocket.query_params.get("token", "")
     if VOICEBOT_TOKEN and token != VOICEBOT_TOKEN:
+        # No token value is ever logged: it is a shared secret.
+        print("voicebot: rejected wss connection (missing/wrong token)")
         await websocket.close(code=4403)
         return
     await websocket.accept()
