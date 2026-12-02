@@ -582,12 +582,25 @@ class VoicebotCall:
         except Exception:
             return
         if self.speaking:
-            # Barge-in: the caller started talking over our reply.
-            # Stop the reply and keep this chunk — it is the start of
-            # the new utterance, not noise to throw away.
-            self.interrupted = True
+            # Barge-in ONLY on sustained real speech. The old code cut
+            # the reply off on ANY incoming chunk — line noise, echo,
+            # or a short "hmm" killed answers mid-sentence (first real
+            # calls, 2 Dec 2026: interrupted_turns 6-11 per call). Feed
+            # the frames through the VAD and interrupt only once it has
+            # seen enough speech (same 300 ms bar as a real utterance).
+            for i in range(0, len(pcm), FRAME_BYTES):
+                self.vad.feed(pcm[i: i + FRAME_BYTES])
             self.buffer.extend(pcm)
             self.buffer_seconds += len(pcm) / 2 / SAMPLE_RATE
+            # While no speech has been seen, old noise is useless —
+            # keep only the last ~2 s so a long reply cannot fill the
+            # buffer with noise. Once speech starts, keep everything.
+            while self.buffer_seconds > 2.0 and not self.vad.speech_seen:
+                drop = min(len(self.buffer), FRAME_BYTES)
+                del self.buffer[:drop]
+                self.buffer_seconds -= drop / 2 / SAMPLE_RATE
+            if self.vad.has_enough_speech():
+                self.interrupted = True
             return
         if len(pcm) % FRAME_BYTES:
             pcm = pcm[: len(pcm) - (len(pcm) % FRAME_BYTES)]

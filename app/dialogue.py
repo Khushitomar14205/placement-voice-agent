@@ -125,7 +125,7 @@ REPLIES = {
     },
     "verify_fail": {
         "en": "Sorry, that roll number and branch did not match our records. Please check and tell me again, or I can arrange a callback from the placement office.",
-        "hi": "Maaf kijiye, yeh roll number aur branch hamare record se match nahi hua. Kripya dobara check karke batayein, ya main placement office se callback arrange kar sakti hoon.",
+        "hi": "Maaf kijiye, yeh roll number aur branch hamare record se match nahi hua. Kripya dobara check karke batayein, ya main placement office se callback arrange kar sakta hoon.",
     },
     "verified": {
         "en": "Thank you {name}. You are verified. You can ask about eligibility, date, venue, CTC, rounds, documents, or mock interview. Which company drive are you asking about?",
@@ -133,7 +133,7 @@ REPLIES = {
     },
     "out_of_scope": {
         "en": "Sorry, I cannot help with that. I can only answer about placement drives — eligibility, date, venue, CTC, rounds, and documents. Would you like a callback from the placement office?",
-        "hi": "Maaf kijiye, isme main madad nahi kar sakti. Main sirf placement drives ke baare mein bata sakti hoon — eligibility, date, venue, CTC, rounds, aur documents. Kya aap placement office se callback chahte hain?",
+        "hi": "Maaf kijiye, isme main madad nahi kar sakta. Main sirf placement drives ke baare mein bata sakta hoon — eligibility, date, venue, CTC, rounds, aur documents. Kya aap placement office se callback chahte hain?",
     },
     "callback_offer": {
         "en": "No problem. I have noted a callback request for you. The placement office will call you back. Is there anything else about the drive I can help with?",
@@ -153,11 +153,11 @@ REPLIES = {
     },
     "declined": {
         "en": "No problem, thank you for letting me know. I have noted that you will not attend this drive, and I will not call you again about it. Would you like information about the next drive instead?",
-        "hi": "Koi baat nahi, batane ke liye dhanyavad. Maine note kar liya hai ki aap is drive mein nahi aa rahe hain, aur is drive ke liye main aapko dobara call nahi karungi. Kya aap agle drive ke baare mein jaanna chahte hain?",
+        "hi": "Koi baat nahi, batane ke liye dhanyavad. Maine note kar liya hai ki aap is drive mein nahi aa rahe hain, aur is drive ke liye main aapko dobara call nahi karunga. Kya aap agle drive ke baare mein jaanna chahte hain?",
     },
     "language_hi": {
         "en": "Sure, I will speak in Hindi now. Aap apna sawaal Hindi mein pooch sakte hain.",
-        "hi": "Theek hai, ab main Hindi mein baat karungi. Aap apna sawaal Hindi mein pooch sakte hain.",
+        "hi": "Theek hai, ab main Hindi mein baat karunga. Aap apna sawaal Hindi mein pooch sakte hain.",
     },
     "language_en": {
         "en": "Sure, I will speak in English now. Please ask your question.",
@@ -360,6 +360,10 @@ def handle_turn(state, text, students, drives, faq):
     elif any(w in low for w in ("contact", "tpo", "placement office", "phone number", "call the office")):
         intent = "contact"
     elif any(w in low for w in ("when", "date", "kab", "tarikh", "slot", "timing", "time", "baje")):
+        intent = "date"
+    elif "drive" in low:
+        # "What is the TCS drive?" / "Tell me about the TCS drive" —
+        # no specific aspect named, so the date is the useful answer.
         intent = "date"
 
     if intent in ("eligibility", "date", "venue", "ctc", "rounds", "documents"):

@@ -287,3 +287,31 @@ def test_not_eligible_girl_for_cognizant():
     assert intent == "eligibility"
     assert "not eligible" in reply.lower()
     assert "ece" in reply.lower()
+
+
+def test_bare_drive_question_answers_date():
+    """'What is the TCS drive?' has no date word, but the drive is the
+    thing being asked about — answer with its date, don't refuse.
+    (Real call, 2 Dec 2026: 'when' was heard as 'what' and the agent
+    refused a question it could answer.)"""
+    state = new_state()
+    handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
+    handle_turn(state, "CSE AI ML", STUDENTS, DRIVES, FAQ)
+    for q in ("what is the TCS drive", "tell me about TCS drive",
+              "TCS drive"):
+        reply, intent, _ = handle_turn(state, q, STUDENTS, DRIVES, FAQ)
+        assert intent == "date", (q, intent, reply)
+        assert "2026-12-12" in reply
+
+
+def test_hindi_replies_use_masculine_first_person():
+    """The TTS voice is male (Shubh), so the agent must not speak
+    about itself in the feminine ('kar sakti hoon' — heard on a real
+    Hindi call, 2 Dec 2026). Lock every Hindi string."""
+    from app.dialogue import REPLIES, reply
+    texts = [langs.get("hi", "") for langs in REPLIES.values()]
+    texts += [item.get("answer_hi", "") for item in FAQ]
+    for t in texts:
+        assert "sakti" not in t, t
+        assert "karungi" not in t, t
+    assert "kar sakta" in reply("out_of_scope", "hi")

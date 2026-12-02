@@ -308,7 +308,9 @@ def test_no_sarvam_closes_cleanly(client, monkeypatch):
 
 
 def test_interruption_stops_reply(tmp_path):
-    """Barge-in: media arriving while a reply streams stops the reply."""
+    """Barge-in: sustained speech arriving while a reply streams
+    stops the reply. Needs >= 300 ms of speech (MIN_SPEECH_FRAMES):
+    a shorter blip is noise, not an interruption."""
     import asyncio
 
     db_path = str(tmp_path / "interrupt.db")
@@ -327,7 +329,7 @@ def test_interruption_stops_reply(tmp_path):
         task = asyncio.create_task(call.speak("Hello, this is a long reply."))
         await asyncio.sleep(0.2)
         await call.on_media(
-            base64.b64encode(make_pcm(0.2)).decode("ascii"))
+            base64.b64encode(make_pcm(0.4)).decode("ascii"))
         status, _ms = await task
         return status, len(sent), call
 
@@ -335,6 +337,40 @@ def test_interruption_stops_reply(tmp_path):
     assert status == "interrupted"
     assert sent_count == 1  # only the first chunk went out
     assert call.interrupted_turns == 1
+
+
+def test_noise_while_speaking_does_not_interrupt(tmp_path):
+    """Line noise / silence / a short 'hmm' while the agent speaks
+    must NOT cut the reply off mid-sentence (first real calls, 2 Dec
+    2026: replies were cut by exactly this)."""
+    import asyncio
+
+    db_path = str(tmp_path / "noise.db")
+    dbmod.init_db(db_path)
+
+    async def _run():
+        sent = []
+
+        async def _send(event):
+            sent.append(event)
+
+        call = voicebot.VoicebotCall(
+            "vb-test-noise", "+919999999999", _send,
+            FakeSTT([]), FakeTTS(pcm_bytes=make_pcm(2.0)),
+            db_path=db_path)
+        task = asyncio.create_task(call.speak("Hello, this is a long reply."))
+        await asyncio.sleep(0.2)
+        # 0.4 s of silence, then a 0.1 s loud blip (5 frames < 15).
+        await call.on_media(
+            base64.b64encode(b"\x00" * 6400).decode("ascii"))
+        await call.on_media(
+            base64.b64encode(make_pcm(0.1)).decode("ascii"))
+        status, _ms = await task
+        return status, call
+
+    status, call = asyncio.run(_run())
+    assert status == "done"
+    assert call.interrupted_turns == 0
 
 
 def test_chunking_rules():

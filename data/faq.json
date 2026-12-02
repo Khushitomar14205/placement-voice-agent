@@ -42,7 +42,7 @@
   },
   {
     "answer_en": "Please ask after verification — the CTC depends on the company. For {company}, I can tell you once you are verified.",
-    "answer_hi": "CTC company par depend karti hai. Verify hone ke baad main {company} ki CTC bata sakti hoon.",
+    "answer_hi": "CTC company par depend karti hai. Verify hone ke baad main {company} ki CTC bata sakta hoon.",
     "id": "ctc",
     "keywords": [
       "ctc",
@@ -95,7 +95,7 @@
   },
   {
     "answer_en": "To reschedule your mock interview for {company}, tell the placement office one day before {date}. I can also note a callback request — just say callback.",
-    "answer_hi": "{company} ka mock interview reschedule karne ke liye {date} se ek din pehle placement office ko batayein. Main callback request bhi note kar sakti hoon — bas callback boliye.",
+    "answer_hi": "{company} ka mock interview reschedule karne ke liye {date} se ek din pehle placement office ko batayein. Main callback request bhi note kar sakta hoon — bas callback boliye.",
     "id": "mock",
     "keywords": [
       "mock",
@@ -147,7 +147,7 @@
   },
   {
     "answer_en": "Sorry, I cannot help with that. I can only answer about placement drives. Would you like a callback from the placement office?",
-    "answer_hi": "Maaf kijiye, isme main madad nahi kar sakti. Main sirf placement drives ke baare mein bata sakti hoon. Kya aap placement office se callback chahte hain?",
+    "answer_hi": "Maaf kijiye, isme main madad nahi kar sakta. Main sirf placement drives ke baare mein bata sakta hoon. Kya aap placement office se callback chahte hain?",
     "id": "out_of_scope",
     "keywords": [
       "weather",
