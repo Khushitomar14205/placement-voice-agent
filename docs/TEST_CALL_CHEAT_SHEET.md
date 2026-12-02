@@ -40,7 +40,7 @@ Branch digits: **1 = CSE-AI&ML, 2 = CSE, 3 = IT, 4 = ECE**.
 | Tester | Plays | Roll to key in | Branch key | Language key |
 |---|---|---|---|---|
 | Mohit | Aarav Sharma (S001) | 2 0 2 4 0 0 1 | 1 (CSE-AI&ML) | 1 (English) |
-| Tester 2 (name not recorded) | Ananya Verma (S002) | 2 0 2 4 0 0 2 | 1 (CSE-AI&ML) | 2 (Hindi) |
+| Tester 2 (name not recorded) | Ananya Singh (S002) | 2 0 2 4 0 0 2 | 1 (CSE-AI&ML) | 2 (Hindi) |
 | Tester 3 (not yet verified) | Rohan Gupta (S003) | 2 0 2 4 0 0 3 | 2 (CSE) | 1 (English) |
 
 Nobody uses a real roll number. Real roll numbers match nothing in the

@@ -154,7 +154,7 @@ def test_verification_remembers_roll_across_turns():
     turn and the branch in the next, and the agent repeated the same
     question forever because it only accepted both in ONE turn."""
     state = new_state()
-    reply, intent, _ = handle_turn(state, "Yes, my roll number is 2024002 and my name is Ananya Verma.", STUDENTS, DRIVES, FAQ)
+    reply, intent, _ = handle_turn(state, "Yes, my roll number is 2024002 and my name is Ananya Singh.", STUDENTS, DRIVES, FAQ)
     assert intent == "verify_need_branch"
     assert not state.verified
     reply, intent, _ = handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
@@ -163,7 +163,7 @@ def test_verification_remembers_roll_across_turns():
     reply, intent, _ = handle_turn(state, "CSC, AI and ML.", STUDENTS, DRIVES, FAQ)
     assert intent == "verified", reply
     assert state.verified
-    assert state.student["name"] == "Ananya Verma"
+    assert state.student["name"] == "Ananya Singh"
 
 
 def test_verification_branch_first_then_roll():
@@ -173,7 +173,7 @@ def test_verification_branch_first_then_roll():
     assert not state.verified
     reply, intent, _ = handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
     assert intent == "verified", reply
-    assert state.student["name"] == "Ananya Verma"
+    assert state.student["name"] == "Ananya Singh"
 
 
 def test_verification_asks_only_for_the_missing_half():
@@ -234,4 +234,38 @@ def test_verification_with_spelled_out_branch():
     assert intent == "verify_need_branch"
     reply, intent, _ = handle_turn(state, "C S E A I M L", STUDENTS, DRIVES, FAQ)
     assert intent == "verified", reply
-    assert state.student["name"] == "Ananya Verma"
+    assert state.student["name"] == "Ananya Singh"
+
+
+def test_extract_branch_iot():
+    """IOT branch added to the mock data (2 Dec 2026)."""
+    from app.dialogue import extract_branch
+    assert extract_branch("IOT") == "IOT"
+    assert extract_branch("I O T") == "IOT"
+
+
+def test_verification_iot_student():
+    """Mohit Sharma (2024032, IOT) verifies; no drive lists IOT, so the
+    eligibility answer is honestly 'not eligible' for Cognizant."""
+    state = new_state()
+    reply, intent, _ = handle_turn(state, "2024032", STUDENTS, DRIVES, FAQ)
+    assert intent == "verify_need_branch"
+    reply, intent, _ = handle_turn(state, "I O T", STUDENTS, DRIVES, FAQ)
+    assert intent == "verified", reply
+    assert state.student["name"] == "Mohit Sharma"
+    reply, intent, _ = handle_turn(state, "Am I eligible for Cognizant?", STUDENTS, DRIVES, FAQ)
+    assert intent == "eligibility"
+    assert "not eligible" in reply.lower()
+
+
+def test_new_students_present():
+    """Mock data: 33 students after the 2 Dec 2026 additions."""
+    assert len(STUDENTS) == 33
+    by_roll = {s["roll_no"]: s for s in STUDENTS}
+    assert by_roll["2024002"]["name"] == "Ananya Singh"
+    assert by_roll["2024031"]["name"] == "Raghav Sharma"
+    assert by_roll["2024031"]["branch"] == "CSE"
+    assert by_roll["2024032"]["name"] == "Mohit Sharma"
+    assert by_roll["2024032"]["branch"] == "IOT"
+    assert by_roll["2024033"]["name"] == "Nandini Sharma"
+    assert by_roll["2024033"]["branch"] == "CSE"

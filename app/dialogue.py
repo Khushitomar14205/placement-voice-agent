@@ -87,6 +87,8 @@ def extract_branch(text):
         return "CSE-AI&ML"
     if "ece" in nospace:
         return "ECE"
+    if "iot" in nospace:
+        return "IOT"
     if "cse" in nospace:
         return "CSE"
     if re.search(r"\bit\b", low):

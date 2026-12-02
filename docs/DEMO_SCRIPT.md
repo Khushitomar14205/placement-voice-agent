@@ -84,7 +84,7 @@ turn is logged to SQLite." Then cut to the terminal.
    - EN (Aarav): "Hello Aarav Sharma, this is the MIET placement office. The
      Cognizant drive is on 2026-12-09, MIET Meerut - Main Auditorium, 9:00 AM - 1:00 PM. Will you be attending?
      Would you like the date, venue, or documents?"
-   - HI (Ananya): "Namaste Ananya Verma, main MIET placement office se bol
+   - HI (Ananya): "Namaste Ananya Singh, main MIET placement office se bol
      rahi hoon. Cognizant ka drive 2026-12-09 ko hai, 9:00 AM - 1:00 PM.
      Kya aap attend karenge?
      poochna hai?"

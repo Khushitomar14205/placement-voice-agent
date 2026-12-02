@@ -67,7 +67,7 @@ greeting; eligibility + documents answered in the same call.
 | Date / time (IST) | **[TO FILL AFTER REAL CALLS — do not invent]** |
 | Channel | Outbound (Twilio, same batch as Call 1 — one of the 3 simultaneous calls) |
 | Language | Hindi |
-| Tester (mock student played) | Tester 2 as Ananya Verma, roll 2024002, CSE-AI&ML, CGPA 8.50 **[confirm from log]** |
+| Tester (mock student played) | Tester 2 as Ananya Singh, roll 2024002, CSE-AI&ML, CGPA 8.50 **[confirm from log]** |
 | Drive | Cognizant GenC, 2026-12-09, MIET Meerut — Main Auditorium, CTC 4.50 LPA |
 | Duration | **[TO FILL AFTER REAL CALLS — do not invent]** |
 | Outcome | **[TO FILL AFTER REAL CALLS — do not invent]** |
