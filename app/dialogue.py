@@ -83,6 +83,14 @@ REPLIES = {
         "en": "To share your details, I need to verify you first. Please tell me your roll number and branch.",
         "hi": "Aapki details batane se pehle, mujhe aapko verify karna hoga. Kripya apna roll number aur branch batayein.",
     },
+    "verify_need_branch": {
+        "en": "Thank you, I have your roll number. Now please tell me your branch.",
+        "hi": "Dhanyavad, aapka roll number mil gaya hai. Ab kripya apni branch batayein.",
+    },
+    "verify_need_roll": {
+        "en": "Thank you, I have your branch. Now please tell me your roll number.",
+        "hi": "Dhanyavad, aapki branch mil gayi hai. Ab kripya apna roll number batayein.",
+    },
     "verify_fail": {
         "en": "Sorry, that roll number and branch did not match our records. Please check and tell me again, or I can arrange a callback from the placement office.",
         "hi": "Maaf kijiye, yeh roll number aur branch hamare record se match nahi hua. Kripya dobara check karke batayein, ya main placement office se callback arrange kar sakti hoon.",
@@ -143,6 +151,12 @@ class CallState:
         self.turn_no = 0
         self.callback_requested = False
         self.declined = False
+        # Partial verification, remembered across turns: on a real phone
+        # call people give the roll number first and the branch next (or
+        # the other way round). Forgetting the first half made the agent
+        # repeat the same question forever (first real call, 2 Dec 2026).
+        self.pending_roll = None
+        self.pending_branch = None
 
 
 def check_eligibility(student, drive):
@@ -260,16 +274,31 @@ def handle_turn(state, text, students, drives, faq):
         state.drive_id = company_drive["drive_id"]
 
     # --- Step 1: verification (before ANY personal detail) ---
+    # Roll and branch may arrive in separate turns (the normal way people
+    # speak on a phone call), so each half is remembered until both are
+    # known. Only then is the student looked up.
     if not state.verified:
         roll = extract_roll(text)
         branch = extract_branch(text)
-        if roll and branch:
-            student = verify_caller(students, roll, branch)
+        if roll:
+            state.pending_roll = roll
+        if branch:
+            state.pending_branch = branch
+        if state.pending_roll and state.pending_branch:
+            student = verify_caller(students, state.pending_roll, state.pending_branch)
             if student:
                 state.verified = True
                 state.student = student
+                state.pending_roll = None
+                state.pending_branch = None
                 return reply("verified", state.language, name=student["name"]), "verified", state.language
+            state.pending_roll = None
+            state.pending_branch = None
             return reply("verify_fail", state.language), "verify_fail", state.language
+        if state.pending_roll:
+            return reply("verify_need_branch", state.language), "verify_need_branch", state.language
+        if state.pending_branch:
+            return reply("verify_need_roll", state.language), "verify_need_roll", state.language
         if any(w in low for w in ("namaste", "hello", "hi")) and len(low.strip()) < 12:
             return reply("greeting", state.language), "greeting", state.language
         return reply("verify_prompt", state.language), "verify_prompt", state.language

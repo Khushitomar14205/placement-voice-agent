@@ -147,3 +147,53 @@ def test_venue_answer_has_no_date():
     assert intent == "venue"
     assert "2026-12-09" not in text
     assert "Auditorium" in text
+
+
+def test_verification_remembers_roll_across_turns():
+    """First real call (2 Dec 2026): Khushi gave the roll number in one
+    turn and the branch in the next, and the agent repeated the same
+    question forever because it only accepted both in ONE turn."""
+    state = new_state()
+    reply, intent, _ = handle_turn(state, "Yes, my roll number is 2024002 and my name is Ananya Verma.", STUDENTS, DRIVES, FAQ)
+    assert intent == "verify_need_branch"
+    assert not state.verified
+    reply, intent, _ = handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
+    assert intent == "verify_need_branch"
+    assert not state.verified
+    reply, intent, _ = handle_turn(state, "CSC, AI and ML.", STUDENTS, DRIVES, FAQ)
+    assert intent == "verified", reply
+    assert state.verified
+    assert state.student["name"] == "Ananya Verma"
+
+
+def test_verification_branch_first_then_roll():
+    state = new_state()
+    reply, intent, _ = handle_turn(state, "CSE, AI and ML.", STUDENTS, DRIVES, FAQ)
+    assert intent == "verify_need_roll"
+    assert not state.verified
+    reply, intent, _ = handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
+    assert intent == "verified", reply
+    assert state.student["name"] == "Ananya Verma"
+
+
+def test_verification_asks_only_for_the_missing_half():
+    state = new_state()
+    reply, intent, _ = handle_turn(state, "2024001", STUDENTS, DRIVES, FAQ)
+    assert intent == "verify_need_branch"
+    assert "branch" in reply.lower()
+    state2 = new_state()
+    reply2, intent2, _ = handle_turn(state2, "ECE", STUDENTS, DRIVES, FAQ)
+    assert intent2 == "verify_need_roll"
+    assert "roll number" in reply2.lower()
+
+
+def test_verification_mismatch_across_turns_clears_pending():
+    state = new_state()
+    handle_turn(state, "2024001", STUDENTS, DRIVES, FAQ)  # Aarav's roll
+    reply, intent, _ = handle_turn(state, "ECE", STUDENTS, DRIVES, FAQ)  # not Aarav's branch
+    assert intent == "verify_fail"
+    assert not state.verified
+    assert state.pending_roll is None and state.pending_branch is None
+    # Caller starts fresh afterwards.
+    reply, intent, _ = handle_turn(state, "2024001", STUDENTS, DRIVES, FAQ)
+    assert intent == "verify_need_branch"
