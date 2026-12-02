@@ -1,0 +1,325 @@
+"""Rule-based dialogue engine. This is the brain of the agent — on purpose.
+
+Why rule-based first: it is deterministic, fast (<100 ms), free, and
+Khushi can explain every reply in an interview. Gemini is only an
+optional extra for open questions (see twilio_app.py) and the call
+never depends on it.
+
+Flow per call:
+  1. Detect language (Devanagari / Hindi words / Hinglish -> 'hi', else 'en').
+  2. If not verified: ask for roll number + branch. Nothing personal
+     is shared until roll + branch BOTH match a mock student.
+  3. If verified: match an intent (eligibility, date, venue, CTC,
+     rounds, documents, dress, mock reschedule, result, contact, slot),
+     answer from the mock drives/FAQ, remember the drive + language.
+  4. Unknown / out of scope: say so plainly and offer a callback.
+  5. Silence / empty input: prompt again, then offer a callback.
+"""
+import re
+
+from .data_loader import find_drive
+from .verify import verify_caller
+
+# Words that mean Hindi/Hinglish even when written in Roman letters.
+HINDI_WORDS = {
+    "namaste", "kab", "kahan", "kya", "kaise", "kitne", "mera", "meri", "mujhe",
+    "batao", "bataiye", "dhanyavad", "shukriya", "hindi", "samajh", "nahi",
+    "chahiye", "kabhi", "aaj", "kal", "baje", "paise", "pagar", "yogya",
+}
+DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+
+
+def detect_language(text):
+    """'hi' if Devanagari or Hindi/Hinglish words are present, else 'en'."""
+    if not text:
+        return "en"
+    if DEVANAGARI.search(text):
+        return "hi"
+    words = set(re.findall(r"[a-z]+", text.lower()))
+    if words & HINDI_WORDS:
+        return "hi"
+    return "en"
+
+
+def extract_roll(text):
+    """Mock roll numbers look like 2024001 (7 digits starting 2024)."""
+    match = re.search(r"\b(2024\d{3})\b", text or "")
+    if match:
+        return match.group(1)
+    match = re.search(r"\b(\d{7})\b", text or "")
+    return match.group(1) if match else None
+
+
+def extract_branch(text):
+    """Return a branch string if the caller names one, else None."""
+    low = (text or "").lower()
+    if "ai" in low and "ml" in low:
+        return "CSE-AI&ML"
+    if "ece" in low:
+        return "ECE"
+    if re.search(r"\bcse\b", low):
+        return "CSE"
+    if re.search(r"\bit\b", low):
+        return "IT"
+    return None
+
+
+def extract_company(text, drives):
+    low = (text or "").lower()
+    for d in drives:
+        if d["company"].lower().split()[0] in low:
+            return d
+    return None
+
+
+# Every reply exists in both English and Hindi. Keep them short: this is
+# a phone call, not a web page.
+REPLIES = {
+    "greeting": {
+        "en": "Namaste, this is the MIET placement drive assistant. May I have your roll number and branch, please?",
+        "hi": "Namaste, main MIET placement drive assistant hoon. Kripya apna roll number aur branch batayein.",
+    },
+    "verify_prompt": {
+        "en": "To share your details, I need to verify you first. Please tell me your roll number and branch.",
+        "hi": "Aapki details batane se pehle, mujhe aapko verify karna hoga. Kripya apna roll number aur branch batayein.",
+    },
+    "verify_fail": {
+        "en": "Sorry, that roll number and branch did not match our records. Please check and tell me again, or I can arrange a callback from the placement office.",
+        "hi": "Maaf kijiye, yeh roll number aur branch hamare record se match nahi hua. Kripya dobara check karke batayein, ya main placement office se callback arrange kar sakti hoon.",
+    },
+    "verified": {
+        "en": "Thank you {name}. You are verified. You can ask about eligibility, date, venue, CTC, rounds, documents, or mock interview. Which company drive are you asking about?",
+        "hi": "Dhanyavad {name}. Aap verify ho gaye hain. Aap eligibility, date, venue, CTC, rounds, documents, ya mock interview ke baare mein pooch sakte hain. Aap kis company ke drive ke baare mein pooch rahe hain?",
+    },
+    "out_of_scope": {
+        "en": "Sorry, I cannot help with that. I can only answer about placement drives — eligibility, date, venue, CTC, rounds, and documents. Would you like a callback from the placement office?",
+        "hi": "Maaf kijiye, isme main madad nahi kar sakti. Main sirf placement drives ke baare mein bata sakti hoon — eligibility, date, venue, CTC, rounds, aur documents. Kya aap placement office se callback chahte hain?",
+    },
+    "callback_offer": {
+        "en": "No problem. I have noted a callback request for you. The placement office will call you back. Is there anything else about the drive I can help with?",
+        "hi": "Koi baat nahi. Maine aapke liye callback request note kar li hai. Placement office aapko wapas call karega. Drive ke baare mein aur kuch poochna hai?",
+    },
+    "fallback": {
+        "en": "Sorry, I did not understand that. Could you please repeat? You can ask about eligibility, date, venue, CTC, rounds, or documents.",
+        "hi": "Maaf kijiye, main samajh nahi payi. Kripya dobara boliye? Aap eligibility, date, venue, CTC, rounds, ya documents ke baare mein pooch sakte hain.",
+    },
+    "silence": {
+        "en": "Hello, are you still there? Please tell me your question about the placement drive, or say callback if you would like the placement office to call you back.",
+        "hi": "Hello, kya aap sun rahe hain? Kripya placement drive ke baare mein apna sawaal batayein, ya callback boliye agar aap chahte hain ki placement office aapko call kare.",
+    },
+    "goodbye": {
+        "en": "Thank you for calling the MIET placement office. All the best for your drive. Goodbye.",
+        "hi": "MIET placement office ko call karne ke liye dhanyavad. Aapke drive ke liye all the best. Alvida.",
+    },
+    "declined": {
+        "en": "No problem, thank you for letting me know. I have noted that you will not attend this drive, and I will not call you again about it. Would you like information about the next drive instead?",
+        "hi": "Koi baat nahi, batane ke liye dhanyavad. Maine note kar liya hai ki aap is drive mein nahi aa rahe hain, aur is drive ke liye main aapko dobara call nahi karungi. Kya aap agle drive ke baare mein jaanna chahte hain?",
+    },
+    "language_hi": {
+        "en": "Sure, I will speak in Hindi now. Aap apna sawaal Hindi mein pooch sakte hain.",
+        "hi": "Theek hai, ab main Hindi mein baat karungi. Aap apna sawaal Hindi mein pooch sakte hain.",
+    },
+    "language_en": {
+        "en": "Sure, I will speak in English now. Please ask your question.",
+        "hi": "Sure, I will speak in English now. Please ask your question.",
+    },
+}
+
+
+def reply(key, language="en", **kwargs):
+    text = REPLIES[key][language if language in ("en", "hi") else "en"]
+    return text.format(**kwargs) if kwargs else text
+
+
+class CallState:
+    """Memory within one call. One object per call_id, kept in memory only."""
+
+    def __init__(self, call_id, drive_id=None, language="en"):
+        self.call_id = call_id
+        self.verified = False
+        self.student = None
+        self.drive_id = drive_id
+        self.language = language
+        self.turn_no = 0
+        self.callback_requested = False
+        self.declined = False
+
+
+def check_eligibility(student, drive):
+    """True/False + reason. Branch must be listed, CGPA must clear the cut-off."""
+    branches = [b.strip() for b in drive["eligibility_branch"].split(",")]
+    branch_ok = student["branch"] in branches
+    cgpa_ok = float(student["cgpa"]) >= float(drive["eligibility_cgpa"])
+    return branch_ok and cgpa_ok, branch_ok, cgpa_ok
+
+
+def _drive_answer(state, drive, intent):
+    """Build a short answer about the current drive, in the call language."""
+    lang = state.language
+    company = drive["company"]
+    if intent == "eligibility":
+        ok, branch_ok, cgpa_ok = check_eligibility(state.student, drive)
+        if lang == "hi":
+            if ok:
+                return (f"Ji {state.student['name']}, aap {company} ke liye eligible hain. "
+                        f"Aapki branch {state.student['branch']} aur CGPA {state.student['cgpa']} "
+                        f"hai, aur zaroorat {drive['eligibility_cgpa']} CGPA ki hai.")
+            if not branch_ok:
+                return f"Maaf kijiye, {company} ke liye aapki branch {state.student['branch']} eligible nahi hai. Eligible branches: {drive['eligibility_branch']}."
+            return (f"Maaf kijiye, {company} ke liye aapki CGPA {state.student['cgpa']} hai, "
+                    f"aur zaroorat {drive['eligibility_cgpa']} ki hai.")
+        if ok:
+            return (f"Yes {state.student['name']}, you are eligible for {company}. "
+                    f"Your branch is {state.student['branch']} and CGPA is {state.student['cgpa']}, "
+                    f"and the requirement is {drive['eligibility_cgpa']} CGPA.")
+        if not branch_ok:
+            return (f"Sorry, your branch {state.student['branch']} is not eligible for {company}. "
+                    f"Eligible branches are: {drive['eligibility_branch']}.")
+        return (f"Sorry, your CGPA is {state.student['cgpa']} and {company} "
+                f"needs {drive['eligibility_cgpa']} CGPA.")
+    fields = {
+        "date": ("date", "slot_time"),
+        "venue": ("venue", None),
+        "ctc": ("ctc_lpa", None),
+        "rounds": ("rounds", None),
+        "documents": ("documents", None),
+        "dress": (None, None),
+        "slot": ("date", "slot_time"),
+        "result": (None, None),
+        "contact": (None, None),
+        "mock": (None, None),
+    }
+    if intent == "date" or intent == "slot":
+        if lang == "hi":
+            return f"{company} ka drive {drive['date']} ko hai, {drive['slot_time']}."
+        return f"The {company} drive is on {drive['date']}, {drive['slot_time']}."
+    if intent == "venue":
+        if lang == "hi":
+            return f"{company} ka drive {drive['venue']} mein hoga."
+        return f"The {company} drive will be at {drive['venue']}."
+    if intent == "ctc":
+        if lang == "hi":
+            return f"{company} ki CTC {drive['ctc_lpa']} LPA hai, role {drive['role']} ke liye."
+        return f"The CTC for {company} is {drive['ctc_lpa']} LPA for the {drive['role']} role."
+    if intent == "rounds":
+        if lang == "hi":
+            return f"{company} ke rounds hain: {drive['rounds']}."
+        return f"The {company} rounds are: {drive['rounds']}."
+    if intent == "documents":
+        if lang == "hi":
+            return f"{company} ke liye ye documents layein: {drive['documents']}."
+        return f"Please bring these documents for {company}: {drive['documents']}."
+    return ""
+
+
+def handle_turn(state, text, students, drives, faq):
+    """One user turn -> (reply_text, intent, language). Pure and testable.
+
+    No network calls here. That is why the load test can run 100
+    concurrent turns against this function without touching Twilio/Gemini.
+    """
+    state.turn_no += 1
+    if not text or not text.strip():
+        return reply("silence", state.language), "silence", state.language
+
+    lang = detect_language(text)
+    # Language sticks for the rest of the call once the caller picks Hindi.
+    if lang == "hi":
+        state.language = "hi"
+    low = text.lower()
+
+    # Explicit language switch.
+    if "hindi mein" in low or "speak hindi" in low or "hindi me bolo" in low:
+        state.language = "hi"
+        return reply("language_hi", "hi"), "language_switch", "hi"
+    if "speak english" in low or "english mein" in low or "english me bolo" in low:
+        state.language = "en"
+        return reply("language_en", "en"), "language_switch", "en"
+
+    if "callback" in low:
+        state.callback_requested = True
+        return reply("callback_offer", state.language), "callback", state.language
+
+    # Declining the drive: accept it, log it, never call back about this drive.
+    # Checked before the goodbye check so "no, I won't attend, thank you"
+    # is a decline, not a goodbye.
+    decline_phrases = ("won't attend", "will not attend", "can't attend",
+                       "cannot attend", "not attending", "cannot come",
+                       "can't come", "won't come", "will not come",
+                       "nahi aa", "attend nahi", "not attend")
+    if any(p in low for p in decline_phrases) and state.verified:
+        state.declined = True
+        return reply("declined", state.language), "declined", state.language
+
+    if any(w in low for w in ("goodbye", "bye", "alvida", "dhanyavad", "thank you", "shukriya")) and state.verified:
+        return reply("goodbye", state.language), "goodbye", state.language
+
+    # Remember which company the caller is asking about.
+    company_drive = extract_company(text, drives)
+    if company_drive:
+        state.drive_id = company_drive["drive_id"]
+
+    # --- Step 1: verification (before ANY personal detail) ---
+    if not state.verified:
+        roll = extract_roll(text)
+        branch = extract_branch(text)
+        if roll and branch:
+            student = verify_caller(students, roll, branch)
+            if student:
+                state.verified = True
+                state.student = student
+                return reply("verified", state.language, name=student["name"]), "verified", state.language
+            return reply("verify_fail", state.language), "verify_fail", state.language
+        if any(w in low for w in ("namaste", "hello", "hi")) and len(low.strip()) < 12:
+            return reply("greeting", state.language), "greeting", state.language
+        return reply("verify_prompt", state.language), "verify_prompt", state.language
+
+    # --- Step 2: verified — answer from the mock data ---
+    drive = find_drive(drives, state.drive_id) if state.drive_id else drives[0]
+    if drive is None:
+        drive = drives[0]
+
+    intent = None
+    if any(w in low for w in ("eligib", "yogya", "can i apply", "am i eligible")):
+        intent = "eligibility"
+    elif any(w in low for w in ("mock", "reschedul", "postpone")):
+        intent = "mock"
+    elif any(w in low for w in ("document", "bring", "kagaz", "resume", "photo")):
+        intent = "documents"
+    elif any(w in low for w in ("dress", "wear", "pehna", "formal")):
+        intent = "dress"
+    elif any(w in low for w in ("ctc", "salary", "package", "pagar", "stipend")):
+        intent = "ctc"
+    elif any(w in low for w in ("round", "selection process", "interview process", "test pattern")):
+        intent = "rounds"
+    elif any(w in low for w in ("venue", "where", "kahan", "location", "hall", "auditorium")):
+        intent = "venue"
+    elif any(w in low for w in ("result", "when will result", "result kab")):
+        intent = "result"
+    elif any(w in low for w in ("contact", "tpo", "placement office", "phone number", "call the office")):
+        intent = "contact"
+    elif any(w in low for w in ("when", "date", "kab", "tarikh", "slot", "timing", "time", "baje")):
+        intent = "date"
+
+    if intent in ("eligibility", "date", "venue", "ctc", "rounds", "documents"):
+        return _drive_answer(state, drive, intent), intent, state.language
+    if intent == "slot":
+        return _drive_answer(state, drive, "date"), "date", state.language
+    if intent:
+        # Dress / mock / result / contact come from the FAQ file.
+        for item in faq:
+            if item["id"] == intent:
+                key = "answer_hi" if state.language == "hi" else "answer_en"
+                return item[key].format(company=drive["company"], date=drive["date"],
+                                        venue=drive["venue"]), intent, state.language
+
+    # FAQ keyword match (covers phrasing the intent list misses).
+    for item in faq:
+        for kw in item.get("keywords", []):
+            if kw.lower() in low:
+                key = "answer_hi" if state.language == "hi" else "answer_en"
+                return item[key].format(company=drive["company"], date=drive["date"],
+                                        venue=drive["venue"]), item["id"], state.language
+
+    # Out of scope: decline plainly, offer a callback. Never invent an answer.
+    return reply("out_of_scope", state.language), "out_of_scope", state.language

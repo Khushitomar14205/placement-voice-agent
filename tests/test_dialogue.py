@@ -1,0 +1,149 @@
+"""Tests for the rule-based dialogue engine (app/dialogue.py)."""
+import pytest
+
+from app.data_loader import load_drives, load_faq, load_students
+from app.dialogue import CallState, check_eligibility, detect_language, handle_turn
+
+STUDENTS = load_students()
+DRIVES = load_drives()
+FAQ = load_faq()
+
+
+def new_state(drive_id="cognizant-genc"):
+    return CallState("test-call", drive_id=drive_id)
+
+
+def verified_state(roll="2024001", branch="CSE AI ML"):
+    state = new_state()
+    reply, intent, _ = handle_turn(state, f"roll {roll} branch {branch}", STUDENTS, DRIVES, FAQ)
+    assert state.verified, reply
+    return state
+
+
+def test_hindi_detected_from_devanagari():
+    assert detect_language("मुझे venue बताइए") == "hi"
+
+
+def test_hindi_detected_from_hinglish_words():
+    assert detect_language("Mujhe venue batayein") == "hi"
+
+
+def test_english_detected():
+    assert detect_language("When is the Cognizant drive?") == "en"
+
+
+def test_greeting_asks_for_verification():
+    state = new_state()
+    reply, intent, _ = handle_turn(state, "Hello", STUDENTS, DRIVES, FAQ)
+    assert "roll number" in reply.lower()
+    assert not state.verified
+
+
+def test_greeting_gives_no_example_roll():
+    """Khushi's fix (2 Dec): the intro must NOT give an example roll/branch —
+    a caller may just repeat the example instead of giving their own."""
+    state = new_state()
+    reply, _, _ = handle_turn(state, "Hello", STUDENTS, DRIVES, FAQ)
+    assert "for example" not in reply.lower()
+    assert "2024001" not in reply
+    state_hi = new_state()
+    reply_hi, _, lang_hi = handle_turn(state_hi, "Namaste", STUDENTS, DRIVES, FAQ)
+    assert lang_hi == "hi"
+    assert "jaise" not in reply_hi.lower()
+    assert "2024001" not in reply_hi
+
+
+def test_personal_details_blocked_before_verification():
+    """Asking CTC before verifying must NOT reveal the CTC number."""
+    state = new_state()
+    reply, intent, _ = handle_turn(state, "What is the CTC?", STUDENTS, DRIVES, FAQ)
+    assert "4.50" not in reply and "4.5" not in reply
+    assert intent in ("verify_prompt", "verify_fail")
+
+
+def test_verification_succeeds_with_roll_and_branch():
+    state = verified_state()
+    assert state.student["name"] == "Aarav Sharma"
+
+
+def test_eligibility_yes_for_eligible_student():
+    state = verified_state("2024001", "CSE AI ML")  # Aarav, CGPA 8.81, CSE-AI&ML
+    reply, intent, _ = handle_turn(state, "Am I eligible for Cognizant?", STUDENTS, DRIVES, FAQ)
+    assert intent == "eligibility"
+    assert "eligible" in reply.lower() and "not eligible" not in reply.lower()
+
+
+def test_eligibility_no_for_low_cgpa():
+    # Harsh: CGPA 6.20, HCLTech needs 7.00.
+    state = new_state(drive_id="hcltech-get")
+    handle_turn(state, "roll 2024019 branch CSE AI ML", STUDENTS, DRIVES, FAQ)
+    assert state.verified
+    reply, intent, _ = handle_turn(state, "Am I eligible?", STUDENTS, DRIVES, FAQ)
+    assert "not eligible" in reply.lower() or "Sorry" in reply
+
+
+def test_eligibility_check_function_directly():
+    student = next(s for s in STUDENTS if s["roll_no"] == "2024001")
+    drive = next(d for d in DRIVES if d["drive_id"] == "cognizant-genc")
+    ok, _, _ = check_eligibility(student, drive)
+    assert ok is True
+
+
+def test_date_answer_uses_mock_drive_data():
+    state = verified_state()
+    reply, intent, _ = handle_turn(state, "When is the drive?", STUDENTS, DRIVES, FAQ)
+    assert intent == "date"
+    assert "2026-12-09" in reply
+
+
+def test_out_of_scope_declines_and_offers_callback():
+    state = verified_state()
+    reply, intent, _ = handle_turn(state, "What is the weather today?", STUDENTS, DRIVES, FAQ)
+    assert intent == "out_of_scope"
+    assert "cannot help" in reply.lower()
+    assert "callback" in reply.lower()
+
+
+def test_silence_prompts_again():
+    state = verified_state()
+    reply, intent, _ = handle_turn(state, "   ", STUDENTS, DRIVES, FAQ)
+    assert intent == "silence"
+
+
+def test_company_name_is_remembered_in_call():
+    state = verified_state()
+    handle_turn(state, "Tell me about TCS", STUDENTS, DRIVES, FAQ)
+    assert state.drive_id == "tcs-nqt"
+    reply, intent, _ = handle_turn(state, "When is the drive?", STUDENTS, DRIVES, FAQ)
+    assert "2026-12-12" in reply
+
+
+def test_language_switch_to_hindi():
+    state = verified_state()
+    reply, intent, lang = handle_turn(state, "Please speak Hindi", STUDENTS, DRIVES, FAQ)
+    assert lang == "hi" and state.language == "hi"
+
+
+def test_decline_is_accepted_and_logged():
+    """Saying no to the drive is a 'declined' outcome, not a failure or a retry."""
+    state = verified_state()
+    text, intent, _ = handle_turn(state, "I won't attend, sorry", STUDENTS, DRIVES, FAQ)
+    assert intent == "declined"
+    assert state.declined is True
+    assert "will not call you again" in text
+
+
+def test_date_answer_has_no_venue():
+    state = verified_state()
+    text, intent, _ = handle_turn(state, "When is the drive?", STUDENTS, DRIVES, FAQ)
+    assert intent == "date"
+    assert "Auditorium" not in text
+    assert "2026-12-09" in text
+
+
+def test_venue_answer_has_no_date():
+    state = verified_state()
+    text, intent, _ = handle_turn(state, "Where is the drive?", STUDENTS, DRIVES, FAQ)
+    assert intent == "venue"
+    assert "2026-12-09" not in text
+    assert "Auditorium" in text

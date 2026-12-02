@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Placement Drive Assistant — Simulator (MOCK data)</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+  #log { border: 1px solid #ccc; border-radius: 8px; padding: 1rem; min-height: 220px; }
+  .user { color: #1a4; } .agent { color: #14a; } .meta { color: #888; font-size: 0.85em; }
+  input, select, button { font-size: 1rem; padding: 0.5rem; margin-top: 0.5rem; }
+  #text { width: 100%; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<h1>Placement Drive Assistant — Simulator</h1>
+<p><strong>MOCK data only.</strong> No real phone call. Type what a student would say, or try the examples below.</p>
+<p>Try: <code>Hello</code> → <code>roll 2024001 branch CSE AI ML</code> → <code>Am I eligible for Cognizant?</code> → <code>Mujhe venue batayein</code></p>
+<div id="log"></div>
+<input id="text" placeholder="Type here, e.g. roll 2024001 branch CSE AI ML" autocomplete="off">
+<br>
+<select id="drive">
+  <option value="cognizant-genc">Cognizant GenC — 2026-12-09</option>
+  <option value="tcs-nqt">TCS NQT — 2026-12-12</option>
+  <option value="infosys-sp">Infosys SP — 2026-12-15</option>
+  <option value="wipro-elite">Wipro Elite — 2026-12-17</option>
+  <option value="accenture">Accenture — 2026-12-19</option>
+  <option value="hcltech-get">HCLTech GET — 2026-12-21</option>
+</select>
+<button id="send">Send</button>
+<button id="reset">New call</button>
+<script>
+let callId = null;
+const log = document.getElementById('log');
+const input = document.getElementById('text');
+function addLine(cls, text) {
+  const p = document.createElement('p');
+  p.className = cls; p.textContent = text; log.appendChild(p);
+}
+async function send() {
+  const text = input.value.trim();
+  if (!text) return;
+  addLine('user', 'You: ' + text);
+  input.value = '';
+  const res = await fetch('/api/simulate/turn', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({call_id: callId, text, drive_id: document.getElementById('drive').value})
+  });
+  const data = await res.json();
+  callId = data.call_id;
+  addLine('agent', 'Agent: ' + data.reply);
+  addLine('meta', `intent=${data.intent} · language=${data.language} · verified=${data.verified} · latency=${data.latency_ms} ms · call_id=${data.call_id}`);
+}
+document.getElementById('send').onclick = send;
+input.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+document.getElementById('reset').onclick = () => { callId = null; log.innerHTML = ''; addLine('meta', 'New call started. Say Hello to begin.'); };
+addLine('meta', 'New call started. Say Hello to begin.');
+</script>
+</body>
+</html>

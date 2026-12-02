@@ -1,0 +1,33 @@
+# MOCK DATA ONLY — fictional students for the demo. No real student data.
+# Phone numbers are in mock format (+91 98XXXXXXXX) and must not be dialled as real numbers.
+student_id,name,roll_no,branch,cgpa,phone,language_pref,email
+S001,Aarav Sharma,2024001,CSE-AI&ML,8.81,+919800000001,en,aarav.sharma.mock@example.com
+S002,Ananya Verma,2024002,CSE-AI&ML,8.50,+919800000002,hi,ananya.verma.mock@example.com
+S003,Rohan Gupta,2024003,CSE,7.90,+919800000003,en,rohan.gupta.mock@example.com
+S004,Priya Singh,2024004,IT,8.20,+919800000004,hi,priya.singh.mock@example.com
+S005,Arjun Mehta,2024005,ECE,7.10,+919800000005,en,arjun.mehta.mock@example.com
+S006,Sneha Patel,2024006,CSE-AI&ML,9.10,+919800000006,en,sneha.patel.mock@example.com
+S007,Vikram Yadav,2024007,CSE,6.80,+919800000007,hi,vikram.yadav.mock@example.com
+S008,Ishita Rao,2024008,IT,8.90,+919800000008,en,ishita.rao.mock@example.com
+S009,Karan Malhotra,2024009,CSE-AI&ML,7.60,+919800000009,hi,karan.malhotra.mock@example.com
+S010,Neha Joshi,2024010,ECE,8.00,+919800000010,en,neha.joshi.mock@example.com
+S011,Aditya Kumar,2024011,CSE,8.40,+919800000011,en,aditya.kumar.mock@example.com
+S012,Kavya Nair,2024012,CSE-AI&ML,7.30,+919800000012,hi,kavya.nair.mock@example.com
+S013,Manish Tiwari,2024013,IT,6.50,+919800000013,en,manish.tiwari.mock@example.com
+S014,Riya Kapoor,2024014,CSE,9.20,+919800000014,en,riya.kapoor.mock@example.com
+S015,Saurabh Jain,2024015,ECE,6.90,+919800000015,hi,saurabh.jain.mock@example.com
+S016,Divya Agarwal,2024016,CSE-AI&ML,8.70,+919800000016,en,divya.agarwal.mock@example.com
+S017,Nikhil Bansal,2024017,CSE,7.80,+919800000017,hi,nikhil.bansal.mock@example.com
+S018,Shreya Mishra,2024018,IT,8.10,+919800000018,en,shreya.mishra.mock@example.com
+S019,Harsh Vardhan,2024019,CSE-AI&ML,6.20,+919800000019,en,harsh.vardhan.mock@example.com
+S020,Pooja Sharma,2024020,ECE,7.50,+919800000020,hi,pooja.sharma.mock@example.com
+S021,Amit Chauhan,2024021,CSE,8.60,+919800000021,en,amit.chauhan.mock@example.com
+S022,Tanvi Gupta,2024022,IT,7.70,+919800000022,en,tanvi.gupta.mock@example.com
+S023,Rahul Singh,2024023,CSE-AI&ML,8.30,+919800000023,hi,rahul.singh.mock@example.com
+S024,Meera Iyer,2024024,CSE,7.20,+919800000024,en,meera.iyer.mock@example.com
+S025,Yash Thakur,2024025,ECE,8.80,+919800000025,en,yash.thakur.mock@example.com
+S026,Naina Verma,2024026,IT,6.70,+919800000026,hi,naina.verma.mock@example.com
+S027,Dev Patel,2024027,CSE-AI&ML,7.90,+919800000027,en,dev.patel.mock@example.com
+S028,Anjali Yadav,2024028,CSE,8.00,+919800000028,hi,anjali.yadav.mock@example.com
+S029,Siddharth Rao,2024029,IT,7.40,+919800000029,en,siddharth.rao.mock@example.com
+S030,Khushi Tomar,2024030,CSE-AI&ML,8.81,+919800000030,en,khushi.tomar.mock@example.com

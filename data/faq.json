@@ -1,0 +1,163 @@
+[
+  {
+    "answer_en": "Eligibility for {company} is checked from your branch and CGPA. Please verify with your roll number and branch first, then ask me again.",
+    "answer_hi": "{company} ki eligibility aapki branch aur CGPA se check hoti hai. Pehle apna roll number aur branch batakar verify karayein, phir dobara poochiye.",
+    "id": "eligibility",
+    "keywords": [
+      "eligible",
+      "eligibility",
+      "yogya"
+    ],
+    "question_en": "Am I eligible for this drive?",
+    "question_hi": "Kya main is drive ke liye eligible hoon?",
+    "topic": "Am I eligible for this drive?"
+  },
+  {
+    "answer_en": "The {company} drive is on {date}.",
+    "answer_hi": "{company} ka drive {date} ko hai.",
+    "id": "date",
+    "keywords": [
+      "when",
+      "date",
+      "kab",
+      "tarikh"
+    ],
+    "question_en": "When is the drive?",
+    "question_hi": "Drive kab hai?",
+    "topic": "When is the drive?"
+  },
+  {
+    "answer_en": "The {company} drive is at {venue}.",
+    "answer_hi": "{company} ka drive {venue} mein hai.",
+    "id": "venue",
+    "keywords": [
+      "venue",
+      "where",
+      "kahan",
+      "location"
+    ],
+    "question_en": "Where is the drive?",
+    "question_hi": "Drive kahan hai?",
+    "topic": "Where is the drive?"
+  },
+  {
+    "answer_en": "Please ask after verification — the CTC depends on the company. For {company}, I can tell you once you are verified.",
+    "answer_hi": "CTC company par depend karti hai. Verify hone ke baad main {company} ki CTC bata sakti hoon.",
+    "id": "ctc",
+    "keywords": [
+      "ctc",
+      "salary",
+      "package",
+      "pagar"
+    ],
+    "question_en": "What is the CTC?",
+    "question_hi": "CTC kitni hai?",
+    "topic": "What is the CTC / salary?"
+  },
+  {
+    "answer_en": "The {company} rounds are listed in the drive details. Please verify first and ask me about rounds.",
+    "answer_hi": "{company} ke rounds drive details mein hain. Pehle verify karayein, phir rounds ke baare mein poochiye.",
+    "id": "rounds",
+    "keywords": [
+      "rounds",
+      "selection",
+      "process"
+    ],
+    "question_en": "What are the rounds?",
+    "question_hi": "Selection rounds kya hain?",
+    "topic": "What are the selection rounds?"
+  },
+  {
+    "answer_en": "Please bring your resume, college ID, 2 passport photos, and marksheets for {company} on {date}.",
+    "answer_hi": "{company} ke liye {date} ko resume, college ID, 2 passport photo, aur marksheets layein.",
+    "id": "documents",
+    "keywords": [
+      "documents",
+      "bring",
+      "kagaz"
+    ],
+    "question_en": "What documents should I bring?",
+    "question_hi": "Kaun se documents layein?",
+    "topic": "What documents should I bring?"
+  },
+  {
+    "answer_en": "The dress code for {company} is formal: a plain shirt, formal trousers, and formal shoes. Please carry your college ID.",
+    "answer_hi": "{company} ke liye dress code formal hai: plain shirt, formal trousers, aur formal shoes. College ID saath layein.",
+    "id": "dress",
+    "keywords": [
+      "dress",
+      "wear",
+      "formal"
+    ],
+    "question_en": "What is the dress code?",
+    "question_hi": "Dress code kya hai?",
+    "topic": "What is the dress code?"
+  },
+  {
+    "answer_en": "To reschedule your mock interview for {company}, tell the placement office one day before {date}. I can also note a callback request — just say callback.",
+    "answer_hi": "{company} ka mock interview reschedule karne ke liye {date} se ek din pehle placement office ko batayein. Main callback request bhi note kar sakti hoon — bas callback boliye.",
+    "id": "mock",
+    "keywords": [
+      "mock",
+      "reschedule",
+      "postpone"
+    ],
+    "question_en": "How do I reschedule my mock interview?",
+    "question_hi": "Mock interview reschedule kaise karun?",
+    "topic": "How do I reschedule my mock interview?"
+  },
+  {
+    "answer_en": "The {company} result is usually announced within one week after {date}. The placement office will inform you by phone.",
+    "answer_hi": "{company} ka result aam taur par {date} ke ek hafte ke andar aata hai. Placement office aapko phone par batayega.",
+    "id": "result",
+    "keywords": [
+      "result",
+      "result kab"
+    ],
+    "question_en": "When will the result come?",
+    "question_hi": "Result kab aayega?",
+    "topic": "When will the result come?"
+  },
+  {
+    "answer_en": "Please contact the MIET placement office (TPO) during college hours, or say callback and I will ask the office to call you back.",
+    "answer_hi": "Kripya college hours mein MIET placement office (TPO) se sampark karein, ya callback boliye aur main office se aapko call karne ko kahungi.",
+    "id": "contact",
+    "keywords": [
+      "contact",
+      "tpo",
+      "placement office"
+    ],
+    "question_en": "Who should I contact?",
+    "question_hi": "Kis se sampark karun?",
+    "topic": "Who should I contact?"
+  },
+  {
+    "answer_en": "The {company} drive on {date} starts in the morning at {venue}. Your exact slot is in the drive notice — please check with the placement office if you need it.",
+    "answer_hi": "{company} ka drive {date} ko subah {venue} mein hai. Aapka exact slot drive notice mein hai — zaroorat ho to placement office se poochiye.",
+    "id": "slot",
+    "keywords": [
+      "slot",
+      "timing",
+      "time",
+      "baje"
+    ],
+    "question_en": "What is my slot time?",
+    "question_hi": "Mera slot kitne baje hai?",
+    "topic": "What is my slot / timing?"
+  },
+  {
+    "answer_en": "Sorry, I cannot help with that. I can only answer about placement drives. Would you like a callback from the placement office?",
+    "answer_hi": "Maaf kijiye, isme main madad nahi kar sakti. Main sirf placement drives ke baare mein bata sakti hoon. Kya aap placement office se callback chahte hain?",
+    "id": "out_of_scope",
+    "keywords": [
+      "weather",
+      "cricket",
+      "movie",
+      "hostel fee",
+      "exam result"
+    ],
+    "question_en": "What is the weather today?",
+    "question_hi": "Aaj mausam kaisa hai?",
+    "topic": "Example of an out-of-scope question"
+  }
+]

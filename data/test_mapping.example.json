@@ -1,0 +1,1 @@
+{"+91XXXXXXXXXX":"S001","+91YYYYYYYYYY":"S002","_comment":"EXAMPLE ONLY — copy to data/test_mapping.json and fill in the REAL verified testers' phones. data/test_mapping.json is git-ignored and must NEVER be committed. Real numbers never go in students.csv, drives.csv, or git. Phones match on their last 10 digits, so +91 / 0 prefixes do not matter."}

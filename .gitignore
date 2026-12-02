@@ -1,0 +1,15 @@
+.env
+data/test_mapping.json
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+static/audio/
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.mp3
+*.wav
+load_test_results.json
+.pytest_cache/

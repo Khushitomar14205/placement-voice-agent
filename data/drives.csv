@@ -1,0 +1,8 @@
+# MOCK DATA ONLY — fictional drives for the demo. Dates/CTC are invented.
+drive_id,company,role,date,venue,ctc_lpa,eligibility_branch,eligibility_cgpa,rounds,documents,slot_time
+cognizant-genc,Cognizant,GenC AI and Analytics,2026-12-09,MIET Meerut - Main Auditorium,4.50,"CSE-AI&ML,CSE,IT",6.00,"Aptitude test, Technical interview, HR interview","Resume, College ID, 2 passport photos, Marksheets",9:00 AM - 1:00 PM
+tcs-nqt,TCS,Ninja,2026-12-12,MIET Meerut - Seminar Hall A,3.60,"CSE-AI&ML,CSE,IT,ECE",6.00,"NQT test, Technical interview, HR interview","Resume, College ID, 2 passport photos, Marksheets",10:00 AM - 2:00 PM
+infosys-sp,Infosys,Systems Engineer,2026-12-15,MIET Meerut - Seminar Hall B,3.60,"CSE-AI&ML,CSE,IT",6.50,"Online test, Technical interview, HR interview","Resume, College ID, 2 passport photos, Marksheets",9:30 AM - 1:30 PM
+wipro-elite,Wipro,Project Engineer,2026-12-17,MIET Meerut - Main Auditorium,3.50,"CSE-AI&ML,CSE,IT,ECE",6.00,"Online assessment, Technical interview, HR interview","Resume, College ID, 2 passport photos, Marksheets",10:00 AM - 2:00 PM
+accenture,Accenture,Associate Software Engineer,2026-12-19,MIET Meerut - Seminar Hall A,4.50,"CSE-AI&ML,CSE,IT",6.50,"Cognitive test, Coding test, Technical interview, HR interview","Resume, College ID, 2 passport photos, Marksheets",9:00 AM - 1:00 PM
+hcltech-get,HCLTech,Graduate Engineer Trainee,2026-12-21,MIET Meerut - Seminar Hall B,4.50,"CSE-AI&ML,CSE,IT,ECE",7.00,"Online test, Technical interview, HR interview","Resume, College ID, 2 passport photos, Marksheets",10:00 AM - 2:00 PM

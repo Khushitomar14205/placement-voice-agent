@@ -1,0 +1,348 @@
+"""Tests for the spoken Exotel Voicebot (app/voicebot.py).
+
+No live phone calls, no API keys, no network: Sarvam STT/TTS are
+replaced with fakes injected via app.state, and the SQLite log goes
+to a temp file per test. The real WebSocket path is exercised with
+starlette's TestClient.
+"""
+import base64
+import math
+import struct
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import db as dbmod
+from app import voicebot
+
+
+# ------------------------------------------------------------------ fakes
+def make_pcm(seconds=0.4, amplitude=12000, freq=440.0):
+    """Loud sine PCM (speech-like for the energy VAD)."""
+    n = int(seconds * voicebot.SAMPLE_RATE)
+    frames = []
+    for i in range(n):
+        v = int(amplitude * math.sin(2 * math.pi * freq * i
+                                     / voicebot.SAMPLE_RATE))
+        frames.append(struct.pack("<h", v))
+    return b"".join(frames)
+
+
+SILENCE_FRAME = b"\x00" * voicebot.FRAME_BYTES  # 20 ms of silence
+
+
+def pcm_to_messages(pcm_bytes, chunk=3200):
+    """Raw PCM -> base64 media payloads the way Exotel sends them."""
+    return [base64.b64encode(pcm_bytes[i: i + chunk]).decode("ascii")
+            for i in range(0, len(pcm_bytes), chunk)]
+
+
+class FakeSTT:
+    """Returns queued transcripts, one per utterance. None = empty STT."""
+
+    def __init__(self, transcripts):
+        self.queue = list(transcripts)
+        self.calls = []
+
+    async def transcribe(self, pcm_bytes, language="en"):
+        self.calls.append((len(pcm_bytes), language))
+        if not self.queue:
+            return None, 5.0
+        return self.queue.pop(0), 5.0
+
+
+class FakeTTS:
+    """Returns fixed PCM for any text (3200+ bytes, one Exotel chunk)."""
+
+    def __init__(self, pcm_bytes=None):
+        self.pcm = pcm_bytes if pcm_bytes is not None else make_pcm(0.4)
+        self.calls = []
+
+    async def synthesize(self, text, language="en"):
+        self.calls.append((text, language))
+        return self.pcm, 3.0
+
+
+class FailingTTS:
+    """Simulates Sarvam being down: no audio at all."""
+
+    async def synthesize(self, text, language="en"):
+        return None, 3.0
+
+
+# ---------------------------------------------------------------- fixtures
+@pytest.fixture()
+def client(tmp_path):
+    """TestClient with a temp DB and injectable fake speech clients."""
+    db_path = str(tmp_path / "voicebot_test.db")
+    dbmod.init_db(db_path)
+    voicebot.app.state.db_path = db_path
+    voicebot.app.state.stt_client = FakeSTT([])
+    voicebot.app.state.tts_client = FakeTTS()
+    yield TestClient(voicebot.app)
+    voicebot.app.state.stt_client = None
+    voicebot.app.state.tts_client = None
+    voicebot.app.state.db_path = None
+
+
+def _get_call(db_path, call_id):
+    conn = dbmod.get_connection(db_path)
+    try:
+        return dbmod.get_call(conn, call_id)
+    finally:
+        conn.close()
+
+
+def _send_utterance(ws, speech_seconds=1.0, silence_seconds=0.8):
+    """Send one spoken utterance: speech frames, then silence so the
+    VAD fires the end-of-utterance boundary."""
+    speech = make_pcm(speech_seconds)
+    for payload in pcm_to_messages(speech):
+        ws.send_json({"event": "media",
+                      "media": {"payload": payload}})
+    silence = SILENCE_FRAME * int(silence_seconds * 50)
+    for payload in pcm_to_messages(silence):
+        ws.send_json({"event": "media",
+                      "media": {"payload": payload}})
+
+
+def _start_call(ws, call_id, phone):
+    ws.send_json({"event": "connected"})
+    ws.send_json({"event": "start", "CallSid": call_id, "CallFrom": phone,
+                  "streamSid": f"stream-{call_id}"})
+    greeting = ws.receive_json()          # the greeting media message
+    assert greeting["event"] == "media"
+    time.sleep(0.6)                       # let the greeting finish streaming
+
+
+def _map_caller(monkeypatch, phone, student_id):
+    monkeypatch.setattr(voicebot, "load_test_mapping",
+                        lambda path=None: {phone: student_id})
+
+
+# ------------------------------------------------------------------- tests
+def test_media_event_buffered_no_crash(client, tmp_path):
+    """(a) A media event with a fake PCM payload is buffered, not crashed on."""
+    db_path = voicebot.app.state.db_path
+    with client.websocket_connect("/stream") as ws:
+        ws.send_json({"event": "media",
+                      "media": {"payload": pcm_to_messages(make_pcm(0.2))[0]}})
+        ws.send_json({"event": "stop"})
+        time.sleep(0.3)
+    conn = dbmod.get_connection(db_path)
+    try:
+        calls = dbmod.list_calls(conn, limit=10)
+    finally:
+        conn.close()
+    assert len(calls) == 1
+    assert calls[0]["channel"] == "exotel-voicebot"
+
+
+def test_vad_utterance_boundary():
+    """(b) Utterance boundary fires after ~700 ms of silence."""
+    vad = voicebot.VoiceActivityDetector()
+    for _ in range(40):
+        vad.feed(SILENCE_FRAME)
+    assert not vad.utterance_complete()
+    for _ in range(20):
+        assert vad.feed(make_pcm(0.02)) is True
+    assert not vad.utterance_complete()
+    for _ in range(35):
+        vad.feed(SILENCE_FRAME)
+    assert vad.utterance_complete()
+    assert vad.has_enough_speech()
+
+
+def test_spoken_eligibility_reply_chunked(client, monkeypatch):
+    """(c) Transcribed 'Am I eligible?' -> eligibility reply, media
+    chunked in 320-byte multiples, each >= 3.2 KB."""
+    db_path = voicebot.app.state.db_path
+    _map_caller(monkeypatch, "+919999999999", "S001")
+    voicebot.app.state.stt_client = FakeSTT(["Am I eligible?"])
+    with client.websocket_connect("/stream") as ws:
+        _start_call(ws, "vb-test-elig", "+919999999999")
+        _send_utterance(ws)
+        reply = ws.receive_json()
+        assert reply["event"] == "media"
+        payload = base64.b64decode(reply["media"]["payload"])
+        assert len(payload) % 320 == 0
+        assert len(payload) >= 3200
+        time.sleep(0.6)
+    call = _get_call(db_path, "vb-test-elig")
+    assert call is not None
+    assert len(call["turns"]) == 1
+    turn = call["turns"][0]
+    assert turn["intent"] == "eligibility"
+    assert turn["user_text"] == "Am I eligible?"
+    assert "eligible" in turn["agent_text"].lower()
+    assert turn["stt_ms"] > 0 and turn["dialogue_ms"] >= 0
+
+
+def test_hindi_transcription_path(client, monkeypatch):
+    """(d) Hindi transcription -> Hindi reply, language recorded as hi."""
+    db_path = voicebot.app.state.db_path
+    _map_caller(monkeypatch, "+919999999998", "S002")
+    voicebot.app.state.stt_client = FakeSTT(["CTC kitni hai?"])
+    with client.websocket_connect("/stream") as ws:
+        _start_call(ws, "vb-test-hindi", "+919999999998")
+        _send_utterance(ws)
+        ws.receive_json()  # reply media
+        time.sleep(0.6)
+    call = _get_call(db_path, "vb-test-hindi")
+    turn = call["turns"][0]
+    assert turn["intent"] == "ctc"
+    assert turn["language"] == "hi"
+
+
+def test_decline_phrase_logs_declined(client, monkeypatch):
+    """(e) Spoken 'I won't attend' hits the decline intent and is
+    logged as outcome declined (never retried)."""
+    db_path = voicebot.app.state.db_path
+    _map_caller(monkeypatch, "+919999999999", "S001")
+    voicebot.app.state.stt_client = FakeSTT(["I won't attend, sorry"])
+    with client.websocket_connect("/stream") as ws:
+        _start_call(ws, "vb-test-decline", "+919999999999")
+        _send_utterance(ws)
+        ws.receive_json()  # decline reply media
+        time.sleep(0.8)
+    call = _get_call(db_path, "vb-test-decline")
+    assert call["turns"][0]["intent"] == "declined"
+    assert "will not attend" in call["turns"][0]["agent_text"]
+    assert call["outcome"] == "declined"
+
+
+def test_out_of_scope_declines_and_offers_callback(client, monkeypatch):
+    """(f) Out-of-scope question is declined plainly + callback offered."""
+    db_path = voicebot.app.state.db_path
+    _map_caller(monkeypatch, "+919999999999", "S001")
+    voicebot.app.state.stt_client = FakeSTT(["What is the weather today?"])
+    with client.websocket_connect("/stream") as ws:
+        _start_call(ws, "vb-test-oos", "+919999999999")
+        _send_utterance(ws)
+        ws.receive_json()  # reply media
+        time.sleep(0.6)
+    call = _get_call(db_path, "vb-test-oos")
+    turn = call["turns"][0]
+    assert turn["intent"] == "out_of_scope"
+    assert "callback" in turn["agent_text"].lower()
+
+
+def test_dtmf_digit_accepted_during_spoken_call(client, monkeypatch):
+    """(g) A DTMF digit event during a spoken call is accepted as input."""
+    db_path = voicebot.app.state.db_path
+    _map_caller(monkeypatch, "+919999999999", "S001")
+    with client.websocket_connect("/stream") as ws:
+        _start_call(ws, "vb-test-dtmf", "+919999999999")
+        ws.send_json({"event": "dtmf", "digits": "2"})
+        reply = ws.receive_json()
+        assert reply["event"] == "media"
+        time.sleep(0.6)
+    call = _get_call(db_path, "vb-test-dtmf")
+    assert call["turns"][0]["intent"] == "date"
+
+
+def test_empty_stt_reprompts_once_then_ends(client, monkeypatch):
+    """(h) Empty STT re-prompts once, then offers a callback and ends."""
+    db_path = voicebot.app.state.db_path
+    _map_caller(monkeypatch, "+919999999999", "S001")
+    voicebot.app.state.stt_client = FakeSTT([None, None])
+    with client.websocket_connect("/stream") as ws:
+        _start_call(ws, "vb-test-empty", "+919999999999")
+        _send_utterance(ws)
+        ws.receive_json()  # re-prompt media
+        time.sleep(0.6)
+        _send_utterance(ws)
+        ws.receive_json()  # callback offer media
+        ws.receive_json()  # goodbye media
+        time.sleep(0.8)
+    call = _get_call(db_path, "vb-test-empty")
+    assert call["outcome"] == "callback_requested"
+
+
+def test_two_simultaneous_calls_keep_separate_state(client, monkeypatch):
+    """(i) Two simultaneous WebSocket connections keep separate state."""
+    db_path = voicebot.app.state.db_path
+    monkeypatch.setattr(
+        voicebot, "load_test_mapping",
+        lambda path=None: {"+919999999999": "S001",
+                           "+919999999998": "S002"})
+    voicebot.app.state.stt_client = FakeSTT(["Am I eligible?",
+                                             "What is the CTC?"])
+    with client.websocket_connect("/stream") as ws_a, \
+            client.websocket_connect("/stream") as ws_b:
+        _start_call(ws_a, "vb-test-a", "+919999999999")
+        _start_call(ws_b, "vb-test-b", "+919999999998")
+        _send_utterance(ws_a)
+        ws_a.receive_json()  # A's reply
+        time.sleep(0.6)
+        _send_utterance(ws_b)
+        ws_b.receive_json()  # B's reply
+        time.sleep(0.6)
+    call_a = _get_call(db_path, "vb-test-a")
+    call_b = _get_call(db_path, "vb-test-b")
+    assert call_a["turns"][0]["user_text"] == "Am I eligible?"
+    assert call_a["turns"][0]["intent"] == "eligibility"
+    assert call_b["turns"][0]["user_text"] == "What is the CTC?"
+    assert call_b["turns"][0]["intent"] == "ctc"
+    assert call_a["student_roll"] == "2024001"
+    assert call_b["student_roll"] == "2024002"
+
+
+def test_no_sarvam_closes_cleanly(client, monkeypatch):
+    """No Sarvam key and no injected clients -> stream closes cleanly
+    with the reason logged, never leaving a caller in silence."""
+    db_path = voicebot.app.state.db_path
+    voicebot.app.state.stt_client = None
+    voicebot.app.state.tts_client = None
+    monkeypatch.setattr(voicebot.config, "SARVAM_CONFIGURED", False)
+    with client.websocket_connect("/stream") as ws:
+        ws.send_json({"event": "connected"})
+        ws.send_json({"event": "start", "CallSid": "vb-test-nosarvam",
+                      "CallFrom": "+919999999999"})
+        with pytest.raises(Exception):
+            ws.receive_json()  # server closes the socket
+    call = _get_call(db_path, "vb-test-nosarvam")
+    assert call["outcome"] == "failed"
+    assert "sarvam_not_configured" in (call["error"] or "")
+
+
+def test_interruption_stops_reply(tmp_path):
+    """Barge-in: media arriving while a reply streams stops the reply."""
+    import asyncio
+
+    db_path = str(tmp_path / "interrupt.db")
+    dbmod.init_db(db_path)
+
+    async def _run():
+        sent = []
+
+        async def _send(event):
+            sent.append(event)
+
+        call = voicebot.VoicebotCall(
+            "vb-test-interrupt", "+919999999999", _send,
+            FakeSTT([]), FakeTTS(pcm_bytes=make_pcm(2.0)),
+            db_path=db_path)
+        task = asyncio.create_task(call.speak("Hello, this is a long reply."))
+        await asyncio.sleep(0.2)
+        await call.on_media(
+            base64.b64encode(make_pcm(0.2)).decode("ascii"))
+        status, _ms = await task
+        return status, len(sent), call
+
+    status, sent_count, call = asyncio.run(_run())
+    assert status == "interrupted"
+    assert sent_count == 1  # only the first chunk went out
+    assert call.interrupted_turns == 1
+
+
+def test_chunking_rules():
+    """Every media chunk is a 320-byte multiple, >= 3.2 KB, <= 100 KB."""
+    for size in (100, 3200, 3201, 6400, 100 * 1024, 250_000):
+        chunks = voicebot.chunk_pcm_for_exotel(b"\x01" * size)
+        assert chunks, size
+        for c in chunks:
+            raw = base64.b64decode(c)
+            assert len(raw) % 320 == 0, size
+            assert 3200 <= len(raw) <= 100 * 1024, (size, len(raw))
