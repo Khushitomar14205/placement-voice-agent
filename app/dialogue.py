@@ -41,23 +41,53 @@ def detect_language(text):
     return "en"
 
 
+_DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+
+NUM_WORDS = {"zero": "0", "oh": "0", "one": "1", "two": "2", "three": "3",
+             "four": "4", "five": "5", "six": "6", "seven": "7",
+             "eight": "8", "nine": "9"}
+
+
 def extract_roll(text):
-    """Mock roll numbers look like 2024001 (7 digits starting 2024)."""
-    match = re.search(r"\b(2024\d{3})\b", text or "")
+    """Mock roll numbers look like 2024001 (7 digits starting 2024).
+
+    On a phone call people say the digits one by one, so STT may return
+    '2024 002', 'two zero two four zero zero two', or Devanagari digits.
+    Join the digit runs / number words before matching — the old code
+    needed 7 digits with no gap, so a spaced-out roll was never heard
+    (second real call, 2 Dec 2026: the roll took two tries)."""
+    raw = (text or "").translate(_DEVANAGARI_DIGITS)
+    digit_runs = "".join(re.findall(r"\d+", raw))
+    match = re.search(r"(2024\d{3})", digit_runs)
     if match:
         return match.group(1)
-    match = re.search(r"\b(\d{7})\b", text or "")
-    return match.group(1) if match else None
+    if len(digit_runs) == 7:
+        return digit_runs
+    words = re.findall(r"[a-z]+", raw.lower())
+    word_digits = "".join(NUM_WORDS[w] for w in words if w in NUM_WORDS)
+    match = re.search(r"(2024\d{3})", word_digits)
+    if match:
+        return match.group(1)
+    if len(word_digits) == 7:
+        return word_digits
+    return None
 
 
 def extract_branch(text):
-    """Return a branch string if the caller names one, else None."""
+    """Return a branch string if the caller names one, else None.
+
+    Branch codes are spelled out letter by letter on a call, so STT
+    returns 'C S E A I M L' (or 'C.S.E. A.I.M.L.'). Matching on the
+    letters with all spaces/punctuation removed catches that; the old
+    code needed the letters joined up, so a spelled-out branch was
+    never heard (second real call, 2 Dec 2026)."""
     low = (text or "").lower()
-    if "ai" in low and "ml" in low:
+    nospace = re.sub(r"[^a-z]", "", low)
+    if "aiml" in nospace or ("ai" in low and "ml" in low):
         return "CSE-AI&ML"
-    if "ece" in low:
+    if "ece" in nospace:
         return "ECE"
-    if re.search(r"\bcse\b", low):
+    if "cse" in nospace:
         return "CSE"
     if re.search(r"\bit\b", low):
         return "IT"

@@ -197,3 +197,41 @@ def test_verification_mismatch_across_turns_clears_pending():
     # Caller starts fresh afterwards.
     reply, intent, _ = handle_turn(state, "2024001", STUDENTS, DRIVES, FAQ)
     assert intent == "verify_need_branch"
+
+
+def test_extract_roll_spaced_digits():
+    """STT often returns a digit-by-digit roll with a gap: '2024 002'."""
+    from app.dialogue import extract_roll
+    assert extract_roll("2024 002") == "2024002"
+    assert extract_roll("my roll is 2024 002") == "2024002"
+    assert extract_roll("2024002") == "2024002"
+
+
+def test_extract_roll_spoken_number_words():
+    """Roll spoken as words: 'two zero two four zero zero two'."""
+    from app.dialogue import extract_roll
+    assert extract_roll("two zero two four zero zero two") == "2024002"
+    assert extract_roll("my roll number is two zero two four zero zero two") == "2024002"
+
+
+def test_extract_branch_spelled_out_letters():
+    """Branch codes are spelled out on a call: 'C S E A I M L'."""
+    from app.dialogue import extract_branch
+    assert extract_branch("C S E A I M L") == "CSE-AI&ML"
+    assert extract_branch("C.S.E. A.I.M.L.") == "CSE-AI&ML"
+    assert extract_branch("CSE AIML") == "CSE-AI&ML"
+    assert extract_branch("CSC, AI and ML.") == "CSE-AI&ML"
+    assert extract_branch("E C E") == "ECE"
+    assert extract_branch("CSE") == "CSE"
+
+
+def test_verification_with_spelled_out_branch():
+    """Second real call (2 Dec 2026): roll accepted, branch spelled out
+    letter by letter was never heard — the agent kept repeating that it
+    had the roll number. Now the spelled-out branch verifies."""
+    state = new_state()
+    reply, intent, _ = handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
+    assert intent == "verify_need_branch"
+    reply, intent, _ = handle_turn(state, "C S E A I M L", STUDENTS, DRIVES, FAQ)
+    assert intent == "verified", reply
+    assert state.student["name"] == "Ananya Verma"
