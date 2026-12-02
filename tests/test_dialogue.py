@@ -259,8 +259,8 @@ def test_verification_iot_student():
 
 
 def test_new_students_present():
-    """Mock data: 33 students after the 2 Dec 2026 additions."""
-    assert len(STUDENTS) == 33
+    """Mock data: 34 students after the 2 Dec 2026 additions."""
+    assert len(STUDENTS) == 34
     by_roll = {s["roll_no"]: s for s in STUDENTS}
     assert by_roll["2024002"]["name"] == "Ananya Singh"
     assert by_roll["2024031"]["name"] == "Raghav Sharma"
@@ -269,3 +269,21 @@ def test_new_students_present():
     assert by_roll["2024032"]["branch"] == "IOT"
     assert by_roll["2024033"]["name"] == "Nandini Sharma"
     assert by_roll["2024033"]["branch"] == "CSE"
+    assert by_roll["2024034"]["name"] == "Sara Khan"
+    assert by_roll["2024034"]["branch"] == "ECE"
+
+
+def test_not_eligible_girl_for_cognizant():
+    """Sara Khan (2024034, ECE) is the designated not-eligible record:
+    ECE is not in Cognizant's eligible branches, so the agent must say
+    so plainly instead of sharing drive details as if she were eligible."""
+    state = new_state()
+    reply, intent, _ = handle_turn(state, "2024034", STUDENTS, DRIVES, FAQ)
+    assert intent == "verify_need_branch"
+    reply, intent, _ = handle_turn(state, "ECE", STUDENTS, DRIVES, FAQ)
+    assert intent == "verified", reply
+    assert state.student["name"] == "Sara Khan"
+    reply, intent, _ = handle_turn(state, "Am I eligible for Cognizant?", STUDENTS, DRIVES, FAQ)
+    assert intent == "eligibility"
+    assert "not eligible" in reply.lower()
+    assert "ece" in reply.lower()
