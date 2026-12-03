@@ -74,6 +74,8 @@ MENU_DIGITS = {
     "4": "What is the CTC?",
     "5": "What are the rounds?",
     "6": "What documents should I bring?",
+    "7": "yes",  # answer to the attendance question
+    "8": "no",   # answer to the attendance question
     "0": "callback",
     "9": "goodbye",
 }
@@ -418,6 +420,12 @@ async def exotel_turn(request: Request):
     if intent in ("goodbye", "callback", "declined"):
         spoken, _ms = _speak_xml(call_id, state, agent_text)
         return _exoml(f"{spoken}<Hangup/>")
+    if intent == "ask_attendance":
+        # Keypad callers answer with 7 (yes) / 8 (no).
+        hint = (" Press 7 for yes, 8 for no."
+                if state.language == "en" else
+                " Haan ke liye 7, naa ke liye 8 dabayein.")
+        agent_text = agent_text + hint
     return _menu_gather(call_id, state, agent_text)
 
 

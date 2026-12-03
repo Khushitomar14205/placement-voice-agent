@@ -349,8 +349,8 @@ def handle_turn(state, text, students, drives, faq):
             return reply("declined", state.language), "declined", state.language
 
     # Answering the attendance question with "yes": confirm and close.
-    # Outbound only — inbound calls never ask about attendance.
-    if state.attendance_asked and state.verified and state.is_outbound:
+    # Asked at the end of every call about a drive, inbound or outbound.
+    if state.attendance_asked and state.verified:
         words = set(re.findall(r"[a-z]+", low))
         if (words & {"yes", "yeah", "yep", "ya", "haan", "ha", "sure",
                      "bilkul", "ok", "okay", "ji"}
@@ -361,14 +361,14 @@ def handle_turn(state, text, students, drives, faq):
             return reply("attendance_yes", state.language,
                          company=drive["company"], date=drive["date"]), "goodbye", state.language
 
-    # Goodbye: on an outbound call, ask about attendance first (once),
-    # then say goodbye. The attendance question comes LAST — after the
-    # drive announcement and the caller's questions, never at the start.
-    # Inbound calls go straight to goodbye.
+    # Goodbye: ask about attendance first (once), then say goodbye.
+    # The attendance question comes LAST — after the drive announcement
+    # (outbound) or the caller's questions, never at the start. Asked
+    # on inbound calls too (Khushi, 3 Dec 2026).
     if any(w in low for w in ("goodbye", "bye", "alvida", "dhanyavad", "thank you", "shukriya",
                             "thanks", "thankyou", "thank u",
                             "अलविदा", "धन्यवाद", "शुक्रिया", "थैंक यू")) and state.verified:
-        if state.is_outbound and not state.attendance_asked and not state.declined:
+        if not state.attendance_asked and not state.declined:
             state.attendance_asked = True
             drive = find_drive(drives, state.drive_id) if state.drive_id else drives[0]
             return reply("ask_attendance", state.language,

@@ -414,10 +414,11 @@ def test_devanagari_hindi_eligibility_understood():
     assert "2026-12-12" in reply
 
 
-def test_inbound_flow_takes_request_no_attendance():
+def test_inbound_flow_takes_request_and_asks_attendance():
     """The inbound flow Khushi specified (3 Dec 2026): the student
     called in, so after verification the agent takes their request —
-    no drive announcement, no attendance question at the end."""
+    no drive announcement. But at the end it still asks whether they
+    will attend, inbound or outbound."""
     state = new_state()  # inbound by default
     handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
     reply, intent, _ = handle_turn(state, "CSE AI ML", STUDENTS, DRIVES, FAQ)
@@ -427,7 +428,10 @@ def test_inbound_flow_takes_request_no_attendance():
     reply, intent, _ = handle_turn(state, "Am I eligible for TCS?", STUDENTS, DRIVES, FAQ)
     assert intent == "eligibility"
     reply, intent, _ = handle_turn(state, "thank you", STUDENTS, DRIVES, FAQ)
-    assert intent == "goodbye", reply  # straight to goodbye, no ask_attendance
+    assert intent == "ask_attendance", reply
+    assert "attending" in reply.lower()
+    reply, intent, _ = handle_turn(state, "yes", STUDENTS, DRIVES, FAQ)
+    assert intent == "goodbye", reply
 
 
 def test_closing_variants_close_the_call():

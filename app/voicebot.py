@@ -114,6 +114,8 @@ MENU_DIGITS = {
     "4": "What is the CTC?",
     "5": "What are the rounds?",
     "6": "What documents should I bring?",
+    "7": "yes",  # answer to the attendance question
+    "8": "no",   # answer to the attendance question
     "0": "callback",
     "9": "goodbye",
 }
