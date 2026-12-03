@@ -100,7 +100,9 @@ def extract_branch(text):
         return "ECE"
     if "iot" in nospace:
         return "IOT"
-    if "cse" in nospace:
+    if "cse" in nospace or "csc" in nospace:
+        # STT often hears "CSE" as "CSC" (3 Dec 2026: verification
+        # took two tries because the branch came back as CSC).
         return "CSE"
     if re.search(r"\bit\b", low):
         return "IT"

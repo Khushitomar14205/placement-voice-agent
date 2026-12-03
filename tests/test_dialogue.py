@@ -388,3 +388,17 @@ def test_devanagari_branch_verifies():
     reply, intent, _ = handle_turn(state, "सीएसई एआई एमएल", STUDENTS, DRIVES, FAQ)
     assert intent == "verified", reply
     assert state.student["name"] == "Ananya Singh"
+
+
+def test_csc_heard_as_cse_verifies():
+    """STT hears 'CSE' as 'CSC' (first live outbound call, 3 Dec 2026:
+    verification took two tries on the branch). CSC means CSE."""
+    state = new_state()
+    handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
+    reply, intent, _ = handle_turn(state, "CSC AI and ML", STUDENTS, DRIVES, FAQ)
+    assert intent == "verified", reply
+    state = new_state()
+    handle_turn(state, "2024003", STUDENTS, DRIVES, FAQ)
+    reply, intent, _ = handle_turn(state, "CSC", STUDENTS, DRIVES, FAQ)
+    assert intent == "verified", reply
+    assert state.student["name"] == "Rohan Gupta"
