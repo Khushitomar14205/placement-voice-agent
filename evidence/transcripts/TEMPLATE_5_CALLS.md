@@ -1,9 +1,10 @@
 # Call evidence — 5 calls (TEMPLATE — do not invent)
 
-**Status: TEMPLATE ONLY. No real call has been recorded yet. Every field below
-must be filled from the SQLite call log (`GET /calls/{call_id}`) and the
-Twilio call record after the real test calls. Do NOT write a transcript from
-memory — copy it from the log. Do NOT invent a call, a call ID, a duration,
+**Status: IN PROGRESS. Calls 1 and 3 are finalised from real calls
+(12:15 IST and 12:39 IST, 3 Dec 2026). Calls 2, 4 and 5 are still
+empty — fill them from the SQLite call log (`GET /calls/{call_id}`)
+after the real test calls. Do NOT write a transcript from memory —
+copy it from the log. Do NOT invent a call, a call ID, a duration,
 or an outcome.**
 
 - All data is MOCK (30 mock students, 6 mock drives). Testers are consenting
@@ -123,38 +124,63 @@ language sticks for the rest of the call; venue + CTC answered from mock data.
 
 ## Call 3 — Inbound, verified
 
+**Status: FINALISED, 3 Dec 2026 — this is the submitted take. The plan
+said Rohan Gupta / Cognizant; the call that actually happened was
+Ananya Singh asking about TCS — recorded as it happened, per the rule
+above.**
+
 | Field | Value |
 |---|---|
-| Call ID | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Date / time (IST) | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Channel | Inbound (tester dialled the Twilio number) |
-| Language | **[TO FILL AFTER REAL CALLS — do not invent]** (English or Hindi) |
-| Tester (mock student played) | Tester 3 as Rohan Gupta, roll 2024003, CSE, CGPA 7.90 **[confirm from log]** |
-| Drive | Cognizant GenC, 2026-12-09 |
-| Duration | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Outcome | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Retries | **[TO FILL AFTER REAL CALLS — do not invent]** (n/a for inbound) |
-| Errors / fallback used | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Latency per turn (ms) | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Audio recording | **[TO FILL AFTER REAL CALLS — do not invent]** (file path, or "transcript only") |
+| Call ID | `58c84eecb06ecfda0688fb0afc111ac3` |
+| Date / time (IST) | Thursday 2026-12-03, 12:39:25–12:40:49 IST |
+| Channel | Inbound (tester dialled the ExoPhone herself; no outbound job — the verified reply is the inbound form, no drive announcement) |
+| Language | English |
+| Tester (mock student played) | Tester 2 as Ananya Singh, roll 2024002, CSE-AI&ML, CGPA 8.50 |
+| Drive | TCS NQT (Ninja), 2026-12-12, MIET Meerut — Seminar Hall A, CTC 3.60 LPA |
+| Duration | 84 s (from the call log: started 1796281765.65, ended 1796281849.79) |
+| Outcome | completed |
+| Retries | n/a for inbound (0) |
+| Errors / fallback used | None (`error: null`, 0 interruptions). Clean end to end: verification first try, TCS date/eligibility/CTC answered, attendance asked about TCS, "No." taken as a decline (the `declined` outcome). |
+| Latency per turn (ms) | Total per turn: 1804, 2827, 2397, 2058, 2041, 3563, 2539. STT 444–889 ms; TTS 1169–2922 ms. Q&A turns are inside the ~3 s target; the ask-attendance turn (3563 ms) is the long reply. |
+| Audio recording | Transcript only in this repo. Audio was recorded by Exotel (Record=true) — download from Exotel dashboard, Calls > Inbox > this call. `recording_url` is null in the local log because Exotel's status callback cannot reach localhost. |
 
-**Transcript (copy from the log):**
+**Transcript (copied from `GET /calls/58c84eecb06ecfda0688fb0afc111ac3`):**
 
-> **[TO FILL AFTER REAL CALLS — do not invent]**
+> Agent (opening greeting, spoken at pickup — cached greeting, not a logged turn): "Namaste, this is the MIET placement drive assistant. May I have your roll number and branch, please?"
 >
-> Agent (verification prompt): **[TO FILL AFTER REAL CALLS — do not invent]**
+> Tester: "2024002."
 >
-> Tester (roll + branch): **[TO FILL AFTER REAL CALLS — do not invent]**
+> Agent: "Thank you, I have your roll number. Now please tell me your branch."
 >
-> Agent (verified): **[TO FILL AFTER REAL CALLS — do not invent]**
+> Tester: "PSC AI and ML."
 >
-> Tester (question): **[TO FILL AFTER REAL CALLS — do not invent]**
+> Agent: "Thank you Ananya Singh. You are verified. How can I help you? You can ask about eligibility, date, venue, CTC, rounds, or documents."
 >
-> Agent (answer): **[TO FILL AFTER REAL CALLS — do not invent]**
+> Tester: "When is the TCS drive?"
+>
+> Agent: "The TCS drive is on 2026-12-12, 10:00 AM - 2:00 PM."
+>
+> Tester: "Am I eligible for TCA?"
+>
+> Agent: "Yes Ananya Singh, you are eligible for TCS."
+>
+> Tester: "What is the CTC?"
+>
+> Agent: "The CTC for TCS is 3.60 LPA for the Ninja role."
+>
+> Tester: "Okay, thank you."
+>
+> Agent: "Before I go — will you be attending the TCS drive on 2026-12-12?"
+>
+> Tester: "No."
+>
+> Agent: "No problem, thank you for letting me know. I have noted that you will not attend this drive, and I will not call you again about it. Would you like information about the next drive instead?"
 
 **What this call proves:** no personal detail is shared before roll number +
 branch both match; after verification, date/venue/eligibility are answered
-from the mock data.
+from the mock data. Also proves the inbound path (no drive announcement,
+agent takes the request) and that a "No." to the attendance question is
+taken as a decline, not an error.
 
 ---
 
