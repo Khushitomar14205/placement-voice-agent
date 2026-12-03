@@ -119,6 +119,22 @@ def test_see_means_cse_when_verifying():
     assert state.student["name"] == "Ananya Singh"
 
 
+def test_branch_spelled_with_and_matches_cse_aiml():
+    """Real call, 3 Dec 2026: "C S E A I and M L." failed verification
+    TWICE — the "and" between AI and ML (and the spaces inside "A I" /
+    "M L") broke both the "aiml" and the raw "ai"+"ml" checks, so it
+    fell through to plain CSE. Spelled-out with "and" is CSE-AI&ML."""
+    assert extract_branch("C S E A I and M L.") == "CSE-AI&ML"
+    assert extract_branch("C S E A I M L") == "CSE-AI&ML"
+    assert extract_branch("CSE, AI and ML.") == "CSE-AI&ML"
+    assert extract_branch("C S E") == "CSE"
+    state = new_state()
+    handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
+    reply, intent, _ = handle_turn(state, "C S E A I and M L.", STUDENTS, DRIVES, FAQ)
+    assert state.verified, reply
+    assert state.student["name"] == "Ananya Singh"
+
+
 def test_branch_reprompt_hints_how_to_say_it_on_repeat():
     """Real call, 3 Dec 2026: "Yes, Madam." then "See." got the identical
     'tell me your branch' sentence three times. The second ask must say

@@ -100,7 +100,12 @@ def extract_branch(text):
         # asked for the branch three times). Only a bare "see" counts —
         # "let me see" (nospace "letmesee") must NOT match a branch.
         return "CSE"
-    if "aiml" in nospace or ("ai" in low and "ml" in low):
+    # Check "ai"+"ml" on the letters with spaces removed, not on the raw
+    # text: "C S E A I and M L." (real call, 3 Dec 2026) has "and"
+    # between AI and ML and spaces inside "A I" / "M L", so neither
+    # "aiml" nor the raw "ai"+"ml" check matched it — it fell through
+    # to plain "CSE" and verification failed twice.
+    if "aiml" in nospace or ("ai" in nospace and "ml" in nospace):
         return "CSE-AI&ML"
     if "ece" in nospace:
         return "ECE"
