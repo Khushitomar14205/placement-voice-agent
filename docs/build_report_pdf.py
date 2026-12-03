@@ -1,4 +1,4 @@
-"""Render docs/placement-voice-agent-report-DRAFT.pdf from docs/REPORT_DRAFT.md.
+"""Render docs/placement-voice-agent-report.pdf from docs/REPORT.md.
 
 Single source of truth: the .md file. This script only converts it
 (headings, paragraphs, **bold**, bullet lists, blockquotes, |tables|).
@@ -16,8 +16,8 @@ from reportlab.platypus import (BaseDocTemplate, Frame, PageTemplate,
                                 Paragraph, Spacer, Table, TableStyle)
 
 ROOT = Path(__file__).resolve().parent.parent
-MD = ROOT / "docs" / "REPORT_DRAFT.md"
-OUT = ROOT / "docs" / "placement-voice-agent-report-DRAFT.pdf"
+MD = ROOT / "docs" / "REPORT.md"
+OUT = ROOT / "docs" / "placement-voice-agent-report.pdf"
 
 PAGE_W, PAGE_H = A4
 MARGIN = 38
@@ -39,14 +39,28 @@ CELL = ParagraphStyle("Cell", fontName="Helvetica", fontSize=8.4, leading=10.5)
 CELL_H = ParagraphStyle("CellH", fontName="Helvetica-Bold", fontSize=8.4,
                         leading=10.5, textColor=colors.white)
 CELL_B = ParagraphStyle("CellB", parent=CELL, fontName="Helvetica-Bold")
+CAPTION = ParagraphStyle("Caption", fontName="Helvetica-Oblique", fontSize=8.5,
+                         leading=11, textColor=colors.HexColor("#555555"),
+                         alignment=1, spaceAfter=6)
 
 
 def md_inline(text):
-    """**bold** -> <b>bold</b>; escape the rest for reportlab markup.
-    Helvetica (the PDF font) has no rupee glyph, so render ₹ as Rs."""
+    """**bold** -> <b>bold</b>; `code` -> Courier; escape the rest for
+    reportlab markup. Helvetica (the PDF font) has no rupee glyph, so
+    render ₹ as Rs."""
     text = text.replace("₹", "Rs. ")
+    codes = []
+
+    def _code(m):
+        codes.append(m.group(1))
+        return "\x00%d\x00" % (len(codes) - 1)
+
+    text = re.sub(r"`([^`]+)`", _code, text)
     text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+    for i, c in enumerate(codes):
+        c = c.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        text = text.replace("\x00%d\x00" % i, '<font face="Courier">%s</font>' % c)
     return text
 
 
@@ -77,6 +91,21 @@ def parse(md_text):
             yield Paragraph(md_inline(line[3:].strip()), H2)
             i += 1
             continue
+        if line.startswith("!["):
+            m = re.match(r"!\[([^\]]*)\]\(([^)]+)\)", line)
+            if m:
+                yield from flush_para()
+                from reportlab.platypus import Image as RLImage
+                img_path = ROOT / m.group(2)
+                img = RLImage(str(img_path))
+                max_w = PAGE_W - 2 * MARGIN
+                img._restrictSize(max_w, 330)
+                img.hAlign = "CENTER"
+                yield img
+                if m.group(1).strip():
+                    yield Paragraph(md_inline(m.group(1).strip()), CAPTION)
+                i += 1
+                continue
         if line.startswith("|"):
             yield from flush_para()
             rows = []
@@ -130,7 +159,7 @@ def footer(canvas, doc):
     canvas.saveState()
     canvas.setFont("Helvetica", 8)
     canvas.setFillColor(colors.HexColor("#777777"))
-    canvas.drawString(MARGIN, 22, "Placement Drive Assistant — AIML Hiring Challenge  •  DRAFT")
+    canvas.drawString(MARGIN, 22, "Placement Drive Assistant — AIML Hiring Challenge  •  FINAL")
     canvas.drawRightString(PAGE_W - MARGIN, 22, f"Page {doc.page}")
     canvas.restoreState()
 
@@ -140,7 +169,7 @@ def main():
     doc = BaseDocTemplate(str(OUT), pagesize=A4,
                           leftMargin=MARGIN, rightMargin=MARGIN,
                           topMargin=MARGIN, bottomMargin=36,
-                          title="Placement Drive Assistant — Report (DRAFT)",
+                          title="Placement Drive Assistant — Report",
                           author="Khushi Tomar, MIET Meerut")
     frame = Frame(MARGIN, 36, PAGE_W - 2 * MARGIN, PAGE_H - MARGIN - 36,
                   id="main")

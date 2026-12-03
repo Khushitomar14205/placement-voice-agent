@@ -22,7 +22,7 @@ fig.patch.set_facecolor("white")
 TITLE = "Placement Drive Assistant — Architecture (MOCK data)"
 ax.text(7.0, 8.35, TITLE, ha="center", va="center", fontsize=15,
         fontweight="bold", color="#1a1a2e")
-ax.text(7.0, 8.02, "Twilio carries the call  •  FastAPI answers  •  Sarvam speaks  •  SQLite logs every turn",
+ax.text(7.0, 8.02, "Exotel carries the call  •  FastAPI voicebot answers  •  Sarvam speaks & listens  •  SQLite logs every turn",
         ha="center", va="center", fontsize=10, color="#555555")
 
 def box(x, y, w, h, title, body, fc="#eef4ff", ec="#2b5ea7"):
@@ -45,39 +45,39 @@ def arrow(x1, y1, x2, y2, label="", dashed=False, color="#2b5ea7"):
                 va="bottom", fontsize=8.5, color=color, style="italic")
 
 # --- Row 1: the phone call -------------------------------------------------
-box(0.3, 6.3, 2.7, 1.3, "Student phone", "Verified number\n(Twilio trial, max 5)", fc="#fff7e6", ec="#b7791f")
-box(3.7, 6.3, 2.7, 1.3, "Twilio Voice", "<Gather input=\"speech\">\ntranscribes speech → text", fc="#ffeef0", ec="#a02735")
-box(7.1, 6.3, 2.4, 1.3, "ngrok tunnel", "Public HTTPS URL\n→ localhost:8000", fc="#eef7ee", ec="#2e7d32")
-box(10.2, 6.3, 3.5, 1.3, "FastAPI app", "app/twilio_app.py\n/voice/inbound  /voice/turn", fc="#eef4ff", ec="#2b5ea7")
+box(0.3, 6.3, 2.7, 1.3, "Student phone", "Verified number\n(Exotel trial)", fc="#fff7e6", ec="#b7791f")
+box(3.7, 6.3, 2.7, 1.3, "Exotel Voicebot", "AgentStream WebSocket\nstreams caller audio", fc="#ffeef0", ec="#a02735")
+box(7.1, 6.3, 2.4, 1.3, "ngrok tunnel", "Public wss URL\n→ localhost:8001", fc="#eef7ee", ec="#2e7d32")
+box(10.2, 6.3, 3.5, 1.3, "FastAPI voicebot", "app/voicebot.py\n/stream (WebSocket)", fc="#eef4ff", ec="#2b5ea7")
 arrow(3.0, 6.95, 3.7, 6.95, "call")
-ax.text(6.55, 6.62, "webhook", ha="center", va="top", fontsize=8.5,
+ax.text(6.55, 6.62, "wss", ha="center", va="top", fontsize=8.5,
         color="#2b5ea7", style="italic")
 arrow(6.4, 6.95, 7.1, 6.95)
-arrow(9.5, 6.95, 10.2, 6.95, "POST")
+arrow(9.5, 6.95, 10.2, 6.95, "audio")
 
 # --- Row 2: the brain ------------------------------------------------------
 box(10.2, 4.3, 3.5, 1.3, "Dialogue engine", "app/dialogue.py — rule-based\n<0.1 ms in-process", fc="#eef4ff", ec="#2b5ea7")
-box(6.4, 4.3, 3.1, 1.3, "Mock data", "30 students • 6 drives • 12 FAQs\nstudents.csv / drives.csv / faq.json", fc="#f3efff", ec="#6a4fa3")
-box(2.9, 4.3, 2.8, 1.3, "Gemini (optional)", "Free tier, 2.5 s timeout\nfallback = rule-based reply", fc="#f7f7f7", ec="#777777")
+box(6.4, 4.3, 3.1, 1.3, "Mock data", "34 students • 6 drives • 12 FAQs\nstudents.csv / drives.csv / faq.json", fc="#f3efff", ec="#6a4fa3")
+box(2.9, 4.3, 2.8, 1.3, "Sarvam STT (Saaras v4)", "transcribes each utterance\n~0.5–0.9 s on live calls", fc="#f7f7f7", ec="#777777")
 arrow(10.6, 6.3, 10.6, 5.6)
 ax.text(10.38, 5.95, "text", ha="right", va="center", fontsize=8.5,
         color="#2b5ea7", style="italic")
 arrow(10.2, 4.95, 9.5, 4.95, "lookup")
-arrow(6.4, 4.95, 5.7, 4.95, "open Qs only", dashed=True)
+arrow(5.7, 4.95, 6.4, 4.95, "text", dashed=True)
 
 # --- Row 3: the voice back + the log ---------------------------------------
-box(10.2, 2.3, 3.5, 1.3, "Sarvam Bulbul TTS", "app/speech.py — mp3 saved\n2 s timeout → fallback\nmp3 → Twilio <Play> (via FastAPI)", fc="#eef7ee", ec="#2e7d32")
-box(6.4, 2.3, 3.1, 1.3, "Twilio <Say> fallback", "Same reply, Twilio voice\ncall NEVER goes silent", fc="#fff7e6", ec="#b7791f")
-box(2.9, 2.3, 2.8, 1.3, "SQLite call log", "calls / turns / jobs\nID • timestamps • transcript\n(written by FastAPI every turn)", fc="#f3efff", ec="#6a4fa3")
+box(10.2, 2.3, 3.5, 1.3, "Sarvam Bulbul TTS", "app/speech.py — greetings pre-cached\n~1.2–2.9 s on live calls\nPCM audio → Exotel (via voicebot)", fc="#eef7ee", ec="#2e7d32")
+box(6.4, 2.3, 3.1, 1.3, "DTMF fallback", "Exotel <Gather> keypad flow\nsame dialogue engine\nif speech is unavailable", fc="#fff7e6", ec="#b7791f")
+box(2.9, 2.3, 2.8, 1.3, "SQLite call log", "calls / turns / jobs\nID • timestamps • transcript\nlatency per turn", fc="#f3efff", ec="#6a4fa3")
 arrow(13.1, 4.3, 13.1, 3.6)
 ax.text(12.88, 3.95, "reply text", ha="right", va="center", fontsize=8.5,
         color="#2b5ea7", style="italic")
-arrow(10.2, 2.95, 9.5, 2.95, "if slow / down", dashed=True, color="#b7791f")
+arrow(10.2, 2.95, 9.5, 2.95, "speech unavailable", dashed=True, color="#b7791f")
 
 # --- Row 4: outbound + simulator ------------------------------------------
-box(0.3, 0.35, 4.0, 1.3, "Outbound trigger", "CSV (data/outbound_list.csv) or POST /trigger/outbound",
+box(0.3, 0.35, 4.0, 1.3, "Outbound trigger", "POST /exotel/outbound\nor data/outbound_list.csv",
     fc="#ffeef0", ec="#a02735")
-box(4.9, 0.35, 4.3, 1.3, "Outbound worker", "app/outbound.py — Semaphore(5)\nmax 5 parallel • dedup • retries ×2 (5 s, 15 s)\ndials Twilio Voice (top row) via calls.create",
+box(4.9, 0.35, 4.3, 1.3, "Outbound worker", "app/exotel.py — Semaphore(5)\nmax 5 parallel • dedup • retries ×2 (5 s, 15 s)\ndials Exotel (top row) via Calls/connect",
     fc="#ffeef0", ec="#a02735")
 box(9.8, 0.35, 3.9, 1.3, "Simulator (no phone)", "static/simulator.html → POST /api/simulate/turn\nsame dialogue code path",
     fc="#f7f7f7", ec="#777777")
@@ -89,7 +89,7 @@ arrow(9.9, 6.95, 10.2, 6.95, "", dashed=True, color="#777777")
 ax.text(10.02, 4.3, "HTTP", ha="left", va="center", fontsize=8.5,
         color="#777777", style="italic", rotation=90)
 
-ax.text(7.0, 0.02, "Limitations (honest): Gather turn-taking — no barge-in / streaming yet  •  Twilio trial: verified numbers only (max 5), 75 min, 30 days  •  Mock data only",
+ax.text(7.0, 0.02, "Limitations (honest): Exotel trial — verified numbers only  •  Mock data only  •  Gemini not used in v1 (rule-based only)  •  Twilio path kept as fallback code",
         ha="center", va="bottom", fontsize=8.5, color="#666666")
 
 plt.tight_layout(pad=0.3)
