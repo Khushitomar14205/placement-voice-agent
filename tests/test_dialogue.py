@@ -197,6 +197,16 @@ def test_devanagari_okay_confirms_callback_offer():
     assert not state.callback_offered
 
 
+def test_devanagari_nau_declines_callback_offer():
+    """Real call, 3 Dec 2026: "नौ।" (STT's rendering of "no") to the
+    attendance question came back as out of scope. Same for the offer."""
+    state = verified_state()
+    handle_turn(state, "What is the weather today?", STUDENTS, DRIVES, FAQ)
+    reply, intent, _ = handle_turn(state, "नौ।", STUDENTS, DRIVES, FAQ)
+    assert intent == "callback_declined"
+    assert not state.callback_offered
+
+
 def test_callback_offer_cleared_by_a_real_question():
     """After the offer, a normal drive question is answered normally —
     and a later "No." is no longer treated as an answer to the offer."""
@@ -489,7 +499,7 @@ def test_attendance_short_answers():
     scope. Devanagari forms too: STT returns "okay" as "ओके" on a
     Hindi call, and the Latin-only check missed it (real call,
     3 Dec 2026: "ओके।" came back as out of scope)."""
-    for yes in ("yeah", "okay", "ji", "yep", "ओके।", "हाँ", "जी", "ठीक है"):
+    for yes in ("yeah", "okay", "ji", "yep", "ओके।", "हाँ", "जी", "ठीक है", "यस"):
         state = _verified_state(is_outbound=True)
         handle_turn(state, "thank you", STUDENTS, DRIVES, FAQ)
         reply, intent, _ = handle_turn(state, yes, STUDENTS, DRIVES, FAQ)
@@ -497,7 +507,7 @@ def test_attendance_short_answers():
         # English replies say "see you"; Devanagari yeses flip the call
         # to Hindi, where the same reply says "milte hain".
         assert "see you" in reply.lower() or "milte hain" in reply.lower(), reply
-    for no in ("no", "nahi", "नहीं।", "नही"):
+    for no in ("no", "nahi", "नहीं।", "नही", "नौ।", "नो"):
         state = _verified_state(is_outbound=True)
         handle_turn(state, "thank you", STUDENTS, DRIVES, FAQ)
         reply, intent, _ = handle_turn(state, no, STUDENTS, DRIVES, FAQ)

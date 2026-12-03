@@ -65,15 +65,22 @@ def _is_yes(text, low):
                 "bilkul", "ok", "okay", "ji"}:
         return True
     return bool(_devanagari_words(text) &
-                {"ओके", "ओक", "हाँ", "हां", "जी", "ठीक", "बिल्कुल", "जरूर", "ज़रूर"})
+                {"ओके", "ओक", "हाँ", "हां", "जी", "ठीक", "बिल्कुल", "जरूर", "ज़रूर", "यस"})
 
 
 def _is_no(text, low):
-    """A no in English or Hindi, either script."""
+    """A no in English or Hindi, either script.
+
+    "नौ"/"नो" are STT's Devanagari renderings of the English word "no"
+    (real call, 3 Dec 2026: "नौ।" to the attendance question came back
+    as out of scope). "नौ" also means nine — but these helpers are only
+    consulted when the agent just asked a yes/no question (attendance
+    or callback offer), where a bare "नौ" is the answer "no", not a
+    number."""
     words = set(re.findall(r"[a-z]+", low))
     if "no" in words or "nahi" in words or "nahin" in words:
         return True
-    return bool(_devanagari_words(text) & {"नहीं", "नही", "ना"})
+    return bool(_devanagari_words(text) & {"नहीं", "नही", "ना", "नौ", "नो"})
 
 
 def extract_roll(text):
