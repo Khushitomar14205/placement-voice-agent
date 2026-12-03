@@ -637,3 +637,40 @@ def test_passthru_unknown_status_keeps_outcome(client):
     client.post("/voicebot/passthru", params={
         "CallSid": "CA-passthru-1", "CallStatus": "completed"})
     assert _get_call(db_path, "CA-passthru-1")["outcome"] == "completed"
+
+
+def test_outbound_job_matches_bracketed_phone(tmp_path):
+    """A job whose stored phone still has "<>" from the trigger
+    template ("+91<8439901451>", real parallel calls 3 Dec 2026)
+    must still match the caller's number: the old SQL compared the
+    raw last 10 characters, kept the ">", and the call was treated
+    as inbound — so it announced no drive."""
+    db_path = str(tmp_path / "bracket.db")
+    dbmod.init_db(db_path)
+    conn = dbmod.get_connection(db_path)
+    now = time.time()
+    conn.execute(
+        "INSERT INTO outbound_jobs (job_id, phone, drive_id, call_date,"
+        " student_roll, status, created_at, updated_at)"
+        " VALUES ('job-bracket', '+91<8439901451>', 'hcltech-get',"
+        " '2026-12-03', '2024002', 'dialled', ?, ?)", (now, now))
+    conn.commit()
+    assert voicebot.find_outbound_job(conn, "08439901451") == (
+        "job-bracket", "hcltech-get")
+    conn.close()
+
+
+def test_create_outbound_job_normalises_phone(tmp_path):
+    """A bracketed phone is stored clean, so the dedup and the
+    lookup both see the same number."""
+    db_path = str(tmp_path / "norm.db")
+    dbmod.init_db(db_path)
+    conn = dbmod.get_connection(db_path)
+    job_id = dbmod.create_outbound_job(
+        conn, "+91<8439901451>", "hcltech-get", "2026-12-03",
+        student_roll="2024002")
+    row = conn.execute(
+        "SELECT phone FROM outbound_jobs WHERE job_id = ?",
+        (job_id,)).fetchone()
+    assert row[0] == "+918439901451"
+    conn.close()

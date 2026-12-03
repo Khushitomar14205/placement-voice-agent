@@ -146,9 +146,22 @@ def log_turn(conn, call_id, turn_no, user_text, agent_text, language, intent,
 
 
 def create_outbound_job(conn, phone, drive_id, call_date, student_roll=None):
-    """Insert a job. Raises sqlite3.IntegrityError on duplicate (phone, drive, date)."""
+    """Insert a job. Raises sqlite3.IntegrityError on duplicate (phone, drive, date).
+
+    The phone is normalised to digits first: a trigger typed as
+    "+91<8439901451>" (angle brackets left in from the command
+    template, real parallel calls 3 Dec 2026) must not be stored with
+    the brackets — the raw form broke the outbound-job lookup and the
+    dedup. 10 digits become +91…, 12 digits starting with 91 become
+    +…, anything else is stored as given.
+    """
     job_id = f"job_{uuid.uuid4().hex[:12]}"
     now = time.time()
+    digits = "".join(c for c in str(phone or "") if c.isdigit())
+    if len(digits) == 10:
+        phone = f"+91{digits}"
+    elif len(digits) == 12 and digits.startswith("91"):
+        phone = f"+{digits}"
     conn.execute(
         "INSERT INTO outbound_jobs "
         "(job_id, phone, drive_id, call_date, student_roll, status, created_at, updated_at)"

@@ -332,15 +332,28 @@ def find_outbound_job(conn, phone, window_s=300):
     if conn is None or not phone:
         return None
     try:
-        row = conn.execute(
-            "SELECT job_id, drive_id FROM outbound_jobs "
-            "WHERE status = 'dialled' AND substr(phone, -10) = ? "
-            "AND created_at >= ? ORDER BY created_at DESC LIMIT 1",
-            (_digits(phone), time.time() - window_s),
-        ).fetchone()
+        # Match on digits, not on the raw stored phone: a trigger
+        # typed as "+91<8439901451>" (angle brackets left in from the
+        # command template, real parallel calls 3 Dec 2026) dials
+        # fine — the From number is normalised — but the old SQL
+        # `substr(phone, -10)` kept the trailing ">" and never
+        # matched, so the call was treated as inbound and announced
+        # no drive. Compare the last 10 digits on both sides.
+        rows = conn.execute(
+            "SELECT job_id, drive_id, phone FROM outbound_jobs "
+            "WHERE status = 'dialled' AND created_at >= ? "
+            "ORDER BY created_at DESC",
+            (time.time() - window_s,),
+        ).fetchall()
     except Exception:
         return None
-    return (row[0], row[1]) if row else None
+    want = _digits(phone)
+    if not want:
+        return None
+    for row in rows:
+        if _digits(row[2]) == want:
+            return (row[0], row[1])
+    return None
 
 
 class VoicebotCall:
