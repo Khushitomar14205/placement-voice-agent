@@ -41,7 +41,10 @@ EXOTEL_APP_ID = os.getenv("EXOTEL_APP_ID", "")
 # value from App Bazaar -> your flow -> Flow settings if it differs;
 # otherwise it is built from SID + APP_ID in app/exotel.py.
 EXOTEL_FLOW_URL = os.getenv("EXOTEL_FLOW_URL", "")
-EXOTEL_API_BASE = "https://api.in.exotel.com"
+# India host by default. If the account lives on the other cluster
+# (401 even with correct keys after a restart), set this in .env to
+# https://api.exotel.com and restart the main app.
+EXOTEL_API_BASE = os.getenv("EXOTEL_API_BASE", "https://api.in.exotel.com")
 
 # Twilio trial: only verified numbers can be called. With no SID/token
 # the outbound trigger runs in dry-run mode and never dials.
