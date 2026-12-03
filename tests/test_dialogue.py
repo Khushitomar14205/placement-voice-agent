@@ -397,6 +397,17 @@ def test_inbound_flow_takes_request_no_attendance():
     assert intent == "goodbye", reply  # straight to goodbye, no ask_attendance
 
 
+def test_closing_variants_close_the_call():
+    """'okay thank you' came back from STT as 'okay thanks' / 'thankyou'
+    / Devanagari and was refused as out of scope (3 Dec 2026). All
+    closing variants must close the call — outbound asks attendance."""
+    state = _verified_state(is_outbound=True)
+    for closing in ("okay thanks", "thankyou", "ओके थैंक यू", "thanks"):
+        reply, intent, _ = handle_turn(state, closing, STUDENTS, DRIVES, FAQ)
+        assert intent == "ask_attendance", (closing, intent, reply)
+        state.attendance_asked = False  # reset for the next variant
+
+
 def test_devanagari_branch_verifies():
     """Branch given in Devanagari verifies the same student."""
     state = new_state()

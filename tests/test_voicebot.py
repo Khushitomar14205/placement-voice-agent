@@ -451,3 +451,69 @@ def test_find_outbound_job_detects_outbound(tmp_path):
     conn.execute("UPDATE outbound_jobs SET status = 'failed' WHERE job_id = 'j1'")
     conn.commit()
     assert voicebot.find_outbound_job(conn, "+919999999999") is None
+
+
+def _start_call_nested(ws, call_id, phone_from, phone_to):
+    """The real Exotel start event: call context is nested in `start`
+    (start.call_sid, start.from, start.to), NOT top-level."""
+    ws.send_json({"event": "connected"})
+    ws.send_json({"event": "start", "sequence_number": "1",
+                  "stream_sid": f"MZ-{call_id}",
+                  "start": {"stream_sid": f"MZ-{call_id}",
+                            "call_sid": call_id,
+                            "account_sid": "ACtest",
+                            "from": phone_from, "to": phone_to,
+                            "custom_parameters": {}}})
+    greeting = ws.receive_json()          # the greeting media message
+    assert greeting["event"] == "media"
+    time.sleep(0.6)                       # let the greeting finish streaming
+
+
+def test_nested_start_event_outbound_announces_drive(client, monkeypatch):
+    """Real Exotel shape, outbound: from = the ExoPhone, to = the
+    student's number, and a 'dialled' job exists for it. The agent
+    must know it called the student and announce the drive after
+    verification — not ask 'How can I help you?'."""
+    db_path = voicebot.app.state.db_path
+    conn = dbmod.get_connection(db_path)
+    now = time.time()
+    conn.execute(
+        "INSERT INTO outbound_jobs (job_id, phone, drive_id, call_date, "
+        "student_roll, status, created_at, updated_at) "
+        "VALUES ('j-out', '+919999999999', 'cognizant-genc', '2026-12-09', "
+        "'2024002', 'dialled', ?, ?)", (now - 60, now - 60))
+    conn.commit()
+    conn.close()
+    voicebot.app.state.stt_client = FakeSTT(["2024002", "CSE AI ML"])
+    with client.websocket_connect("/stream") as ws:
+        _start_call_nested(ws, "CA-out-1", "+918040270112", "+919999999999")
+        _send_utterance(ws)
+        ws.receive_json()  # verify_need_branch media
+        time.sleep(0.6)
+        _send_utterance(ws)
+        ws.receive_json()  # verified media
+        time.sleep(0.8)
+    call = _get_call(db_path, "CA-out-1")  # real Exotel call_sid, not vb-*
+    assert call["turns"][1]["intent"] == "verified"
+    assert "Cognizant" in call["turns"][1]["agent_text"]
+    assert "How can I help" not in call["turns"][1]["agent_text"]
+
+
+def test_nested_start_event_inbound_takes_request(client):
+    """Same real shape, inbound: the student dialled in (from = their
+    number, to = the ExoPhone), no job. After verification the agent
+    takes their request."""
+    voicebot.app.state.stt_client = FakeSTT(["2024002", "CSE AI ML"])
+    db_path = voicebot.app.state.db_path
+    with client.websocket_connect("/stream") as ws:
+        _start_call_nested(ws, "CA-in-1", "+919999999999", "+918040270112")
+        _send_utterance(ws)
+        ws.receive_json()  # verify_need_branch media
+        time.sleep(0.6)
+        _send_utterance(ws)
+        ws.receive_json()  # verified media
+        time.sleep(0.8)
+    call = _get_call(db_path, "CA-in-1")
+    assert call["turns"][1]["intent"] == "verified"
+    assert "How can I help" in call["turns"][1]["agent_text"]
+    assert "Cognizant" not in call["turns"][1]["agent_text"]

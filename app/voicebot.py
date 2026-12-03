@@ -332,9 +332,15 @@ class VoicebotCall:
     (WAL on, same as the main app)."""
 
     def __init__(self, call_id, phone, send_json, stt_client, tts_client,
-                 db_path=None):
+                 db_path=None, phone_to=""):
         self.call_id = call_id
         self.phone = phone
+        # The other end of the call (Exotel start event: from = caller,
+        # to = called). On an outbound call from = the ExoPhone and to =
+        # the student's number; inbound is the other way round. The
+        # student's number is whichever of the two matches a job or a
+        # student record — the ExoPhone matches neither.
+        self.phone_to = phone_to
         self.send_json = send_json          # async callable: event dict -> None
         self.stt = stt_client
         self.tts = tts_client
@@ -583,19 +589,28 @@ class VoicebotCall:
         """Handle the `start` event: create the call record, identify
         the caller, and speak the first greeting."""
         self.stream_id = start_event.get("streamSid") or start_event.get("stream_sid")
-        # Outbound or inbound? A 'dialled' job for this number (created
-        # in the last 15 minutes) means the agent called the student;
-        # otherwise the student dialled in. The drive on the job is the
-        # drive the outbound call is about.
-        outbound_drive = find_outbound_job(self.conn, self.phone)
-        if outbound_drive:
-            self.state.is_outbound = True
-            self.state.drive_id = outbound_drive
+        # Outbound or inbound? Try BOTH numbers from the start event
+        # against the outbound_jobs table and the student list: on an
+        # outbound call `to` is the student's number (a 'dialled' job
+        # for it, created in the last 15 minutes, means the agent
+        # called); on an inbound call `from` is. The ExoPhone matches
+        # neither, so checking both is safe.
+        numbers = [n for n in (self.phone, self.phone_to) if n]
+        for number in numbers:
+            outbound_drive = find_outbound_job(self.conn, number)
+            if outbound_drive:
+                self.state.is_outbound = True
+                self.state.drive_id = outbound_drive
+                self.phone = number
+                break
         student = None
-        if self.phone:
-            student = resolve_test_caller(self.phone, STUDENTS)
+        for number in numbers:
+            student = resolve_test_caller(number, STUDENTS)
             if student is None:
-                student = find_student_by_phone(STUDENTS, self.phone)
+                student = find_student_by_phone(STUDENTS, number)
+            if student is not None:
+                self.phone = number
+                break
         if student is not None:
             self.state.verified = True
             self.state.student = student
@@ -702,9 +717,20 @@ def _event_payload(event):
 
 
 def _event_field(event, *names):
+    """First matching field, top level or inside the nested `start`
+    object. Exotel nests call context in `start` (start.call_sid,
+    start.from, start.to — see the AgentStream protocol docs); the
+    top-level CallSid/CallFrom we assumed do NOT exist, so on real
+    calls the phone was "" and the call id was locally generated —
+    which is why the outbound job was never matched (3 Dec 2026)."""
     for n in names:
         if event.get(n) not in (None, ""):
             return event[n]
+    start = event.get("start")
+    if isinstance(start, dict):
+        for n in names:
+            if start.get(n) not in (None, ""):
+                return start[n]
     return ""
 
 
@@ -819,10 +845,12 @@ async def stream_endpoint(websocket: WebSocket):
             if kind == "start":
                 if call is not None:
                     continue
-                call_id = (_event_field(event, "CallSid", "callSid", "call_id")
+                call_id = (_event_field(event, "CallSid", "callSid", "call_sid", "call_id")
                            or db.new_call_id("vb"))
                 phone = _event_field(event, "CallFrom", "from", "From",
                                      "caller", "CallFromNumber")
+                phone_to = _event_field(event, "CallTo", "to", "To",
+                                        "called", "CallToNumber")
                 if stt_client is None or tts_client is None:
                     # No Sarvam: no spoken reply is possible. Log it
                     # and close cleanly — never leave a live caller in
@@ -839,7 +867,8 @@ async def stream_endpoint(websocket: WebSocket):
                     await websocket.close(code=1011)
                     return
                 call = VoicebotCall(call_id, phone, websocket.send_json,
-                                    stt_client, tts_client, db_path=db_path)
+                                    stt_client, tts_client, db_path=db_path,
+                                    phone_to=phone_to)
                 ACTIVE_CALLS[call_id] = call
                 await call.start(event)
                 continue

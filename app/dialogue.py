@@ -366,7 +366,8 @@ def handle_turn(state, text, students, drives, faq):
     # drive announcement and the caller's questions, never at the start.
     # Inbound calls go straight to goodbye.
     if any(w in low for w in ("goodbye", "bye", "alvida", "dhanyavad", "thank you", "shukriya",
-                            "अलविदा", "धन्यवाद", "शुक्रिया")) and state.verified:
+                            "thanks", "thankyou", "thank u",
+                            "अलविदा", "धन्यवाद", "शुक्रिया", "थैंक यू")) and state.verified:
         if state.is_outbound and not state.attendance_asked and not state.declined:
             state.attendance_asked = True
             drive = find_drive(drives, state.drive_id) if state.drive_id else drives[0]
