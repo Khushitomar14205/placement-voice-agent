@@ -186,6 +186,17 @@ def test_callback_yes_after_offer_confirms():
     assert not state.callback_offered
 
 
+def test_devanagari_okay_confirms_callback_offer():
+    """Same gap as attendance: "ओके।" to the callback offer must
+    confirm it, not fall through to out of scope (real call, 3 Dec 2026)."""
+    state = verified_state()
+    handle_turn(state, "What is the weather today?", STUDENTS, DRIVES, FAQ)
+    reply, intent, _ = handle_turn(state, "ओके।", STUDENTS, DRIVES, FAQ)
+    assert intent == "callback"
+    assert state.callback_requested
+    assert not state.callback_offered
+
+
 def test_callback_offer_cleared_by_a_real_question():
     """After the offer, a normal drive question is answered normally —
     and a later "No." is no longer treated as an answer to the offer."""
@@ -475,14 +486,18 @@ def test_eligibility_answer_is_just_yes_or_no():
 def test_attendance_short_answers():
     """Short answers to 'will you be attending?' — 'yeah', 'okay',
     'ji' count as yes; a bare 'no' counts as a decline, not out of
-    scope."""
-    for yes in ("yeah", "okay", "ji", "yep"):
+    scope. Devanagari forms too: STT returns "okay" as "ओके" on a
+    Hindi call, and the Latin-only check missed it (real call,
+    3 Dec 2026: "ओके।" came back as out of scope)."""
+    for yes in ("yeah", "okay", "ji", "yep", "ओके।", "हाँ", "जी", "ठीक है"):
         state = _verified_state(is_outbound=True)
         handle_turn(state, "thank you", STUDENTS, DRIVES, FAQ)
         reply, intent, _ = handle_turn(state, yes, STUDENTS, DRIVES, FAQ)
         assert intent == "goodbye", (yes, intent, reply)
-        assert "see you" in reply.lower()
-    for no in ("no", "nahi"):
+        # English replies say "see you"; Devanagari yeses flip the call
+        # to Hindi, where the same reply says "milte hain".
+        assert "see you" in reply.lower() or "milte hain" in reply.lower(), reply
+    for no in ("no", "nahi", "नहीं।", "नही"):
         state = _verified_state(is_outbound=True)
         handle_turn(state, "thank you", STUDENTS, DRIVES, FAQ)
         reply, intent, _ = handle_turn(state, no, STUDENTS, DRIVES, FAQ)

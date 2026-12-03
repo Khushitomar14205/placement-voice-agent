@@ -48,6 +48,34 @@ NUM_WORDS = {"zero": "0", "oh": "0", "one": "1", "two": "2", "three": "3",
              "eight": "8", "nine": "9"}
 
 
+# Yes/no in both scripts: STT returns "okay" as Devanagari "ओके" on a
+# Hindi call, and the old Latin-only word check missed it entirely
+# (real call, 3 Dec 2026: "ओके।" to the attendance question came back
+# as out of scope). Tokens are stripped of the danda (।) so "ओके।"
+# matches "ओके".
+def _devanagari_words(text):
+    return {w.strip("।॥.!?, ") for w in
+            re.findall(r"[\u0900-\u097F]+", text or "")}
+
+
+def _is_yes(text, low):
+    """A yes in English or Hindi, either script."""
+    words = set(re.findall(r"[a-z]+", low))
+    if words & {"yes", "yeah", "yep", "ya", "haan", "ha", "sure",
+                "bilkul", "ok", "okay", "ji"}:
+        return True
+    return bool(_devanagari_words(text) &
+                {"ओके", "ओक", "हाँ", "हां", "जी", "ठीक", "बिल्कुल", "जरूर", "ज़रूर"})
+
+
+def _is_no(text, low):
+    """A no in English or Hindi, either script."""
+    words = set(re.findall(r"[a-z]+", low))
+    if "no" in words or "nahi" in words or "nahin" in words:
+        return True
+    return bool(_devanagari_words(text) & {"नहीं", "नही", "ना"})
+
+
 def extract_roll(text):
     """Mock roll numbers look like 2024001 (7 digits starting 2024).
 
@@ -376,15 +404,11 @@ def handle_turn(state, text, students, drives, faq):
     # answered normally. Checked here, before goodbye/decline/intent
     # matching, so "no" never falls through to out of scope again.
     if state.callback_offered and state.verified:
-        words = set(re.findall(r"[a-z]+", low))
-        if (words & {"yes", "yeah", "yep", "ya", "haan", "ha", "sure",
-                     "bilkul", "ok", "okay", "ji"}
-                or "हाँ" in text or "हां" in text or "जरूर" in text):
+        if _is_yes(text, low):
             state.callback_offered = False
             state.callback_requested = True
             return reply("callback_offer", state.language), "callback", state.language
-        if ("no" in words or "nahi" in words or "nahin" in words
-                or text.strip() == "नहीं"):
+        if _is_no(text, low):
             state.callback_offered = False
             return reply("callback_declined", state.language), "callback_declined", state.language
         state.callback_offered = False
@@ -404,21 +428,16 @@ def handle_turn(state, text, students, drives, faq):
     # A bare "no" to the attendance question is a decline too — a
     # one-word answer must not fall through to out of scope.
     if state.attendance_asked and state.verified:
-        words = set(re.findall(r"[a-z]+", low))
-        if ("no" in words or "nahi" in words or "nahin" in words
-                or text.strip() == "नहीं"):
+        if _is_no(text, low):
             state.declined = True
             return reply("declined", state.language), "declined", state.language
 
     # Answering the attendance question with "yes": confirm and close.
     # Asked at the end of every call about a drive, inbound or outbound.
     if state.attendance_asked and state.verified:
-        words = set(re.findall(r"[a-z]+", low))
-        if (words & {"yes", "yeah", "yep", "ya", "haan", "ha", "sure",
-                     "bilkul", "ok", "okay", "ji"}
+        if (_is_yes(text, low)
                 or any(p in low for p in ("will attend", "attend karunga",
-                                          "attend karungi", "aaunga", "aaungi"))
-                or "हाँ" in text or "हां" in text or "जरूर" in text):
+                                          "attend karungi", "aaunga", "aaungi"))):
             drive = find_drive(drives, state.drive_id) if state.drive_id else drives[0]
             return reply("attendance_yes", state.language,
                          company=drive["company"], date=drive["date"]), "goodbye", state.language
