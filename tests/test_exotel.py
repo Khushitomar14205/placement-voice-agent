@@ -186,3 +186,55 @@ def test_should_retry_dial_never_retries_a_decline():
     assert should_retry_dial("failed", "declined") is False
     assert should_retry_dial("failed", "completed") is True
     assert should_retry_dial("completed", "completed") is False
+
+
+def test_exotel_outbound_request_shape_and_400_body(tmp_path, monkeypatch):
+    """Outbound dial: From has no '+', no localhost StatusCallback, and
+    a 400's response body is kept in the job error (it names the bad
+    field). Regression: api.exotel.com returned 400 on 3 Dec 2026
+    because From carried '+' and StatusCallback was localhost."""
+    import asyncio
+    from app import config, db, exotel
+
+    db_path = str(tmp_path / "test400.db")
+    db.init_db(db_path)
+    monkeypatch.setattr(config, "EXOTEL_SID", "test-sid")
+    monkeypatch.setattr(config, "EXOTEL_API_KEY", "test-key")
+    monkeypatch.setattr(config, "EXOTEL_API_TOKEN", "test-token")
+    monkeypatch.setattr(config, "EXOTEL_EXOPHONE", "08040270112")
+    monkeypatch.setattr(config, "EXOTEL_CONFIGURED", True)
+    monkeypatch.setattr(config, "PUBLIC_BASE_URL", "http://localhost:8000")
+    monkeypatch.setattr(exotel, "RETRY_BACKOFF_S", [0, 0])
+
+    seen = {}
+
+    class FakeResp:
+        status_code = 400
+        text = "Invalid From number"
+
+    def _fake_post(url, auth=None, data=None, timeout=None):
+        seen["url"] = url
+        seen["auth"] = auth
+        seen["data"] = data
+        return FakeResp()
+
+    conn = db.get_connection(db_path)
+    job_id = db.create_outbound_job(conn, "+918439901451", "cognizant-genc",
+                                    "2026-12-09", student_roll="2024002")
+    conn.close()
+    job = {"job_id": job_id, "phone": "+918439901451",
+           "drive_id": "cognizant-genc"}
+    results = asyncio.run(exotel.run_exotel_batch(
+        [job], {}, db_path=db_path, http_post=_fake_post))
+    assert results == [(job_id, "failed")]
+    assert seen["url"] == "https://api.in.exotel.com/v1/Accounts/test-sid/Calls/connect"
+    assert seen["auth"] == ("test-key", "test-token")
+    assert seen["data"]["From"] == "918439901451"  # no leading '+'
+    assert seen["data"]["CallerId"] == "08040270112"
+    assert "StatusCallback" not in seen["data"]  # localhost is unreachable
+    conn = db.get_connection(db_path)
+    row = conn.execute("SELECT status, error FROM outbound_jobs WHERE job_id = ?",
+                       (job_id,)).fetchone()
+    conn.close()
+    assert row["status"] == "failed"
+    assert "400" in row["error"] and "Invalid From number" in row["error"]

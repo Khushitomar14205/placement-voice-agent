@@ -459,31 +459,39 @@ async def dial_one_exotel(semaphore, conn, job, students_by_phone, http_post=Non
                     db.update_job(conn, job_id, status="dry_run")
                     return job_id, "dry_run"
                 post = http_post or httpx.post
+                # Exotel rejects numbers with a leading "+" (digits only,
+                # country code included) and rejects a localhost
+                # StatusCallback it can never reach — both caused HTTP
+                # 400 on the global host on 3 Dec 2026.
+                data = {
+                    "From": job["phone"].lstrip("+"),
+                    "CallerId": config.EXOTEL_EXOPHONE.lstrip("+"),
+                    # Url = the Exotel Flow that controls the call.
+                    # The flow's Passthru applet points at our
+                    # /exotel/inbound webhook (see README).
+                    "Url": flow_url(),
+                    "CallType": "trans",
+                    # Record=true: Exotel records the call audio.
+                    # Consent-only (see docs/DEMO_SCRIPT.md). The
+                    # recording URL arrives in /exotel/status.
+                    "Record": "true",
+                    "RecordingChannels": "single",
+                    "TimeLimit": 600,
+                    "CustomField": job_id,
+                }
+                if "localhost" not in config.PUBLIC_BASE_URL and "127.0.0.1" not in config.PUBLIC_BASE_URL:
+                    data["StatusCallback"] = f"{config.PUBLIC_BASE_URL}/exotel/status"
                 resp = post(
                     f"{config.EXOTEL_API_BASE}/v1/Accounts/{config.EXOTEL_SID}/Calls/connect",
                     auth=(config.EXOTEL_API_KEY, config.EXOTEL_API_TOKEN),
-                    data={
-                        "From": job["phone"],
-                        "CallerId": config.EXOTEL_EXOPHONE,
-                        # Url = the Exotel Flow that controls the call.
-                        # The flow's Passthru applet points at our
-                        # /exotel/inbound webhook (see README).
-                        "Url": flow_url(),
-                        "CallType": "trans",
-                        # Record=true: Exotel records the call audio.
-                        # Consent-only (see docs/DEMO_SCRIPT.md). The
-                        # recording URL arrives in /exotel/status.
-                        "Record": "true",
-                        "RecordingChannels": "single",
-                        "TimeLimit": 600,
-                        "StatusCallback": f"{config.PUBLIC_BASE_URL}/exotel/status",
-                        "CustomField": job_id,
-                    },
+                    data=data,
                     timeout=15.0,
                 )
                 status_code = getattr(resp, "status_code", 200)
                 if status_code >= 400:
-                    raise RuntimeError(f"Exotel API HTTP {status_code}")
+                    # Keep the body's message: it names the bad field.
+                    body = (getattr(resp, "text", "") or "")[:300]
+                    raise RuntimeError(f"Exotel API HTTP {status_code}: {body}")
                 try:
                     payload = resp.json()
                 except Exception:
