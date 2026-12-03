@@ -1,11 +1,11 @@
 # Call evidence — 5 calls (TEMPLATE — do not invent)
 
-**Status: IN PROGRESS. Calls 1, 3 and 4 are finalised from real calls
-(12:15, 12:39 and 12:54 IST, 3 Dec 2026). Calls 2 and 5 are still
-empty — fill them from the SQLite call log (`GET /calls/{call_id}`)
-after the real test calls. Do NOT write a transcript from memory —
-copy it from the log. Do NOT invent a call, a call ID, a duration,
-or an outcome.**
+**Status: COMPLETE. All 5 calls are finalised from real calls (3 Dec
+2026). No **[TO FILL AFTER REAL CALLS — do not invent]** markers remain.
+Khushi decided 3 Dec 14:19 IST that the recordings as they stand are
+final — no re-takes. Do NOT write a transcript from memory — copy it
+from the log. Do NOT invent a call, a call ID, a duration, or an
+outcome.**
 
 - All data is MOCK (30 mock students, 6 mock drives). Testers are consenting
   friends on verified Twilio trial numbers. Refer to them as Tester 1/2/3
@@ -92,33 +92,55 @@ Hindi; attendance asked last and confirmed with a Devanagari "ओके।".
 
 ## Call 2 — Outbound, Hindi
 
+**Status: FINALISED, 3 Dec 2026 — this is the submitted take. No re-take:
+Khushi decided 3 Dec 14:19 IST that the recordings as they stand are
+final.**
+
 | Field | Value |
 |---|---|
-| Call ID | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Date / time (IST) | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Channel | Outbound (Twilio, same batch as Call 1 — one of the 3 simultaneous calls) |
-| Language | Hindi |
-| Tester (mock student played) | Tester 2 as Ananya Singh, roll 2024002, CSE-AI&ML, CGPA 8.50 **[confirm from log]** |
-| Drive | Cognizant GenC, 2026-12-09, MIET Meerut — Main Auditorium, CTC 4.50 LPA |
-| Duration | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Outcome | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Retries | **[TO FILL AFTER REAL CALLS — do not invent]** (expected 0) |
-| Errors / fallback used | **[TO FILL AFTER REAL CALLS — do not invent]** (expected none) |
-| Latency per turn (ms) | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Audio recording | **[TO FILL AFTER REAL CALLS — do not invent]** (file path, or "transcript only") |
+| Call ID | `da51ff6894dec0f49caecb969ae51ac3` |
+| Date / time (IST) | Thursday 2026-12-03, 14:12:56–14:13:51 IST |
+| Channel | Outbound — triggered by the system (HCLTech job `job_826b053d3687`, created 14:12:47 IST), answered by the tester. NOTE: the agent treated this call as inbound (see Errors), so there was no outbound drive announcement. |
+| Language | English, then Hindi (turns 4–5 in Hindi; the language stuck once Hindi was used) |
+| Tester (mock student played) | Tester 2 as Ananya Singh, roll 2024002, CSE-AI&ML, CGPA 8.50 |
+| Drive | HCLTech GET was dialled (job `job_826b053d3687`); the agent answered about Cognizant GenC, 2026-12-09 (the default drive — see Errors). HCLTech itself: 2026-12-21, Seminar Hall B, 4.50 LPA. |
+| Duration | 55 s (from the call log: started 1796287376.27, ended 1796287431.75) |
+| Outcome | completed |
+| Retries | 0 |
+| Errors / fallback used | None (`error: null`, 0 interruptions). But one real defect, recorded honestly: the HCLTech trigger was typed with the phone as `+91<8439901451>` (angle brackets left in from the command template). The dial worked, but the outbound-job lookup compared the raw last 10 characters, kept the trailing `>`, and never matched — so the agent treated the call as inbound, gave no drive announcement, and answered the HCL Tech question with the Cognizant date (default drive). Fixed in the code after this call (commit 8325f87: the lookup now matches on digits, and job creation normalises the phone). The parallel Cognizant dial to the same number (job `job_aaa265a20f4a`, 14:12:06 IST) went unanswered — no call record, which is the no-answer case for the video. |
+| Latency per turn (ms) | Total per turn: 1930, 2723, 2187, 1798, 499. STT 482–603 ms; TTS 0–2117 ms (turn 5 tts_ms 0.0 — the attendance question was logged but the call ended as it was spoken). All turns inside the ~3 s target except turn 2 (2723 ms, still inside). |
+| Audio recording | Transcript only in this repo. Audio was recorded by Exotel (Record=true) — download from Exotel dashboard, Calls > Inbox > this call. `recording_url` is null in the local log because Exotel's status callback cannot reach localhost. |
 
-**Transcript (copy from the log):**
+**Transcript (copied from `GET /calls/da51ff6894dec0f49caecb969ae51ac3`):**
 
-> **[TO FILL AFTER REAL CALLS — do not invent]**
+> Agent (opening greeting, spoken at pickup — cached greeting, not a logged turn): "Namaste, this is the MIET placement drive assistant. May I have your roll number and branch, please?"
 >
-> Agent: **[TO FILL AFTER REAL CALLS — do not invent]**
+> Tester: "2024002."
 >
-> Tester: **[TO FILL AFTER REAL CALLS — do not invent]**
+> Agent: "Thank you, I have your roll number. Now please tell me your branch."
 >
-> Agent: **[TO FILL AFTER REAL CALLS — do not invent]**
+> Tester: "CSE, AI and ML."
+>
+> Agent: "Thank you Ananya Singh. You are verified. How can I help you? You can ask about eligibility, date, venue, CTC, rounds, or documents."
+>
+> Tester: "HCL Tech ki drive kar rahe hain."
+>
+> Agent: "The Cognizant drive is on 2026-12-09, 9:00 AM - 1:00 PM."
+>
+> Tester: "Kya main eligible hoon?"
+>
+> Agent: "Ji Ananya Singh, aap Cognizant ke liye eligible hain."
+>
+> Tester: "ओके थैंक यू।"
+>
+> Agent: "Jaane se pehle — kya aap 2026-12-09 ko Cognizant drive mein attend karenge?"
 
-**What this call proves:** Hindi/Hinglish conversation in the same system;
-language sticks for the rest of the call; venue + CTC answered from mock data.
+**What this call proves:** a Hindi/Hinglish conversation in the same system;
+language sticks for the rest of the call once Hindi is used; verification
+by roll number + branch works over a triggered outbound call. It also
+proves, honestly, the one defect above: a mistyped trigger phone
+silently turned an outbound call into an inbound-form call, and the
+fix for it is in the repo.
 
 ---
 
@@ -237,30 +259,43 @@ prompt, not an answer.
 
 ## Call 5 — No-answer + retry, OR failure-fallback call
 
-Pick whichever happened on the day and delete the other option. Record what
-actually happened.
+**Status: FINALISED, 3 Dec 2026 — this is the submitted take. Failure-fallback
+option: the silence call. No re-take: Khushi decided 3 Dec 14:19 IST
+that the recordings as they stand are final.**
 
 | Field | Value |
 |---|---|
-| Call ID | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Date / time (IST) | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Channel | **[TO FILL AFTER REAL CALLS — do not invent]** (outbound retry / inbound with fallback) |
-| Language | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Tester (mock student played) | **[TO FILL AFTER REAL CALLS — do not invent]** |
+| Call ID | `677e74b3a9d37efec6203498d0961ac3` |
+| Date / time (IST) | Thursday 2026-12-03, 12:57:12–12:58:12 IST |
+| Channel | Outbound — triggered by the system (Cognizant job `job_58b76d4a8ee5`, created 12:57:02 IST), answered by the tester, who then said nothing |
+| Language | — (no turns; the greeting was spoken in English) |
+| Tester (mock student played) | Tester 2 as Ananya Singh, roll 2024002, CSE-AI&ML, CGPA 8.50 (no verification happened — she said nothing) |
 | Drive | Cognizant GenC, 2026-12-09 |
-| Duration | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Outcome | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Retries | **[TO FILL AFTER REAL CALLS — do not invent]** (outbound: max 2, backoff 5 s then 15 s — see `app/outbound.py`) |
-| Errors / fallback used | **[TO FILL AFTER REAL CALLS — do not invent]** (e.g. `no_answer`, then retry; or Sarvam down → Twilio `<Say>` fallback, `used_fallback: true`) |
-| Latency per turn (ms) | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Audio recording | **[TO FILL AFTER REAL CALLS — do not invent]** (file path, or "transcript only") |
+| Duration | 60 s (from the call log: started 1796282832.26, ended 1796282892.74) |
+| Outcome | completed |
+| Retries | 0 (the dial itself succeeded, so no retry fired — the retry covers a failed dial, not an unanswered or silent call; see the report) |
+| Errors / fallback used | None (`error: null`). BUT the silence fallback did NOT work on this take, recorded honestly: the 8 s re-prompt never fired. Root cause found in the code the same day — `on_media` refreshed the idle timer on every incoming audio chunk, and Exotel streams audio continuously, so the timer never expired. Fixed in the code after this call (commit bdf12e0: the timer now moves only on speech frames; 94 tests pass). The call itself was handled without crashing and is logged with 0 turns. |
+| Latency per turn (ms) | n/a — 0 turns (the caller said nothing) |
+| Audio recording | Transcript only in this repo. Audio was recorded by Exotel (Record=true) — download from Exotel dashboard, Calls > Inbox > this call. `recording_url` is null in the local log because Exotel's status callback cannot reach localhost. |
 
-**Transcript / log extract (copy from the log):**
+**Transcript / log extract (copied from `GET /calls/677e74b3a9d37efec6203498d0961ac3`):**
 
-> **[TO FILL AFTER REAL CALLS — do not invent]**
+> Agent (opening greeting, spoken at pickup — cached greeting, not a logged turn): "Namaste, this is the MIET placement drive assistant. May I have your roll number and branch, please?"
+>
+> Tester: *(silence for the full 60 s — no turns logged)*
+>
+> Call record: 0 turns, `outcome: completed`, `error: null`, 60 s.
+> The 8 s re-prompt ("Hello, are you still there? …") did NOT play on
+> this take — see Errors above; the fix is in the repo.
 
-**What this call proves:** failure is handled, logged, and retried — the call
-never goes silent and the failure is visible in the call log, not hidden.
+**What this call proves:** a silent caller does not crash the call and
+the attempt is visible in the call log (0 turns, 60 s), not hidden. It
+also proves, honestly, that the silence re-prompt did not fire on this
+take, why, and that the fix is in the code. The no-answer case is also
+on record from the parallel calls the same day: the Cognizant dial to
+the tester's number (job `job_aaa265a20f4a`, 14:12:06 IST) went
+unanswered — the job stayed `dialled` and there is no call record for
+it, because the call never reached the agent.
 
 ---
 

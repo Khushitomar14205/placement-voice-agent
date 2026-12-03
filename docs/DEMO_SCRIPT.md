@@ -173,28 +173,30 @@ screen.
 
 ### 5:00–6:00 — Handled failure (1:00)
 
-Use the re-done silence call (after pulling `bdf12e0` + restarting both
-servers). Do it as an outbound trigger to your own number: pick up, say
-nothing.
+Use the silence call that is already recorded (call `677e74b3`,
+3 Dec 2026, 12:57 IST) — no re-take. Play its dashboard audio with
+the log on screen, and state honestly what happened:
 
 **Say:**
-> "Now the failure case. I will pick up and say nothing — a good voice
-> agent never goes silent."
+> "Now the failure case. I picked up and said nothing for sixty
+> seconds — a good voice agent never goes silent."
 
-**Do on screen:** play the dashboard audio with the transcript on screen.
-Show: the greeting plays, then after about eight seconds of silence the
-agent prompts once — "Hello, are you still there? Please tell me your
-question about the placement drive, or say callback if you would like
-the placement office to call you back." — and if there is still no
-answer it says goodbye instead of hanging up silently: "Thank you for
-calling the MIET placement office. All the best for your drive.
-Goodbye." Then show the log line for the call in `GET /calls/{call_id}`
-(0 turns, `outcome: failed`, `error: caller_silent`). Then say:
-> "No silent failure — the agent re-prompts, then closes the call
-> gracefully. The automatic retry covers a failed dial (the Exotel API
-> rejecting the call, up to two retries with backoff — see
-> `app/outbound.py`); an unanswered phone is logged as dialled with no
-> call record, and the report states that exactly."
+**Do on screen:** show the log line for the call in
+`GET /calls/677e74b3a9d37efec6203498d0961ac3` (0 turns, 60 s,
+`outcome: completed`, `error: null`). Then say, plainly:
+> "The call was logged with zero turns and ended cleanly — but I have
+> to be honest: the eight-second re-prompt did not fire on this take.
+> The idle timer was being reset by the incoming audio stream, so the
+> agent waited instead of prompting. The fix is in the code — the
+> timer now moves only on speech — but this recording is the one
+> taken, and the report states exactly what happened."
+Then point at the dashboard and add the no-answer case from the
+parallel shot: "The Cognizant dial in the parallel calls went
+unanswered — logged as dialled, no call record. The automatic retry
+covers a failed dial (the Exotel API rejecting the call, up to two
+retries with backoff — see `app/outbound.py`); an unanswered phone is
+logged as dialled with no call record, and the report states that
+exactly."
 
 Pick ONE failure for the video; put the other failure modes (wrong roll
 number, Sarvam unavailable) in the report only.
