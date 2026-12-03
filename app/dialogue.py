@@ -160,6 +160,12 @@ REPLIES = {
         "en": "Thank you {name}. You are verified. The next drive is {company}, {role}, on {date}, {slot_time}, at {venue}. CTC is {ctc} LPA. You can ask me if you are eligible, or about rounds and documents.",
         "hi": "Dhanyavad {name}. Aap verify ho gaye hain. Agla drive {company}, {role}, {date} ko hai, {slot_time}, {venue} mein. CTC {ctc} LPA hai. Aap eligibility, rounds ya documents ke baare mein pooch sakte hain.",
     },
+    "verified_inbound": {
+        # Inbound: the student called in with a request — take it, do
+        # not announce a drive unasked.
+        "en": "Thank you {name}. You are verified. How can I help you? You can ask about eligibility, date, venue, CTC, rounds, or documents.",
+        "hi": "Dhanyavad {name}. Aap verify ho gaye hain. Main aapki kya madad kar sakta hoon? Aap eligibility, date, venue, CTC, rounds, ya documents ke baare mein pooch sakte hain.",
+    },
     "ask_attendance": {
         "en": "Before I go — will you be attending the {company} drive on {date}?",
         "hi": "Jaane se pehle — kya aap {date} ko {company} drive mein attend karenge?",
@@ -211,12 +217,17 @@ def reply(key, language="en", **kwargs):
 class CallState:
     """Memory within one call. One object per call_id, kept in memory only."""
 
-    def __init__(self, call_id, drive_id=None, language="en"):
+    def __init__(self, call_id, drive_id=None, language="en", is_outbound=False):
         self.call_id = call_id
         self.verified = False
         self.student = None
         self.drive_id = drive_id
         self.language = language
+        # Outbound (the agent called) vs inbound (the student called in):
+        # outbound announces the latest drive and asks about attendance
+        # at the end; inbound takes the caller's request. The voicebot
+        # sets this from the outbound_jobs table (see voicebot.start).
+        self.is_outbound = is_outbound
         self.turn_no = 0
         self.callback_requested = False
         self.declined = False
@@ -339,7 +350,8 @@ def handle_turn(state, text, students, drives, faq):
         return reply("declined", state.language), "declined", state.language
 
     # Answering the attendance question with "yes": confirm and close.
-    if state.attendance_asked and state.verified:
+    # Outbound only — inbound calls never ask about attendance.
+    if state.attendance_asked and state.verified and state.is_outbound:
         words = set(re.findall(r"[a-z]+", low))
         if (words & {"yes", "haan", "ha", "sure", "bilkul"}
                 or any(p in low for p in ("will attend", "attend karunga",
@@ -349,12 +361,13 @@ def handle_turn(state, text, students, drives, faq):
             return reply("attendance_yes", state.language,
                          company=drive["company"], date=drive["date"]), "goodbye", state.language
 
-    # Goodbye: ask about attendance first (once), then say goodbye.
-    # The attendance question comes LAST — after the drive announcement
-    # and the caller's questions, never at the start of the call.
+    # Goodbye: on an outbound call, ask about attendance first (once),
+    # then say goodbye. The attendance question comes LAST — after the
+    # drive announcement and the caller's questions, never at the start.
+    # Inbound calls go straight to goodbye.
     if any(w in low for w in ("goodbye", "bye", "alvida", "dhanyavad", "thank you", "shukriya",
                             "अलविदा", "धन्यवाद", "शुक्रिया")) and state.verified:
-        if not state.attendance_asked and not state.declined:
+        if state.is_outbound and not state.attendance_asked and not state.declined:
             state.attendance_asked = True
             drive = find_drive(drives, state.drive_id) if state.drive_id else drives[0]
             return reply("ask_attendance", state.language,
@@ -384,16 +397,21 @@ def handle_turn(state, text, students, drives, faq):
                 state.student = student
                 state.pending_roll = None
                 state.pending_branch = None
-                # Announce the latest approaching drive right away (the
-                # outbound flow: verify -> tell about the drive -> answer
-                # questions -> attendance last). Default is the earliest
-                # drive; a company named earlier in the call wins.
+                # Announce the latest approaching drive right away on an
+                # OUTBOUND call (verify -> tell about the drive -> answer
+                # questions -> attendance last). On an INBOUND call the
+                # student called with a request — take it instead.
+                # Default is the earliest drive; a company named earlier
+                # in the call wins.
                 drive = find_drive(drives, state.drive_id) if state.drive_id else drives[0]
                 state.drive_id = drive["drive_id"]
-                return reply("verified", state.language, name=student["name"],
-                             company=drive["company"], role=drive["role"],
-                             date=drive["date"], slot_time=drive["slot_time"],
-                             venue=drive["venue"], ctc=drive["ctc_lpa"]), "verified", state.language
+                if state.is_outbound:
+                    return reply("verified", state.language, name=student["name"],
+                                 company=drive["company"], role=drive["role"],
+                                 date=drive["date"], slot_time=drive["slot_time"],
+                                 venue=drive["venue"], ctc=drive["ctc_lpa"]), "verified", state.language
+                return reply("verified_inbound", state.language,
+                             name=student["name"]), "verified", state.language
             state.pending_roll = None
             state.pending_branch = None
             return reply("verify_fail", state.language), "verify_fail", state.language

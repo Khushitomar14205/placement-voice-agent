@@ -281,16 +281,49 @@ class SarvamTTSClient:
 
 # ------------------------------------------------------------ one call
 def _personal_greeting(state, student, drive):
-    """Outbound-style greeting for a caller we already know. States the
-    drive and asks if they will attend — never claims eligibility
-    upfront (eligibility is answered only if they ask)."""
+    """Greeting for a caller we already know (test mapping / phone match).
+
+    Outbound: announce the latest drive, then take questions — the
+    attendance question comes only at the end of the call, never here.
+    Inbound: take the caller's request, do not announce a drive unasked.
+    """
+    if state.is_outbound:
+        if state.language == "hi":
+            return (f"Namaste {student['name']}, main MIET placement office se bol raha hoon. "
+                    f"{drive['company']} ka drive {drive['date']} ko hai, {drive['venue']} mein, "
+                    f"{drive['slot_time']}. Aap eligibility, rounds ya documents ke baare mein pooch sakte hain.")
+        return (f"Hello {student['name']}, this is the MIET placement office. "
+                f"The {drive['company']} drive is on {drive['date']}, {drive['venue']}, "
+                f"{drive['slot_time']}. You can ask me if you are eligible, or about rounds and documents.")
     if state.language == "hi":
-        return (f"Namaste {student['name']}, main MIET placement office se bol rahi hoon. "
-                f"{drive['company']} ka drive {drive['date']} ko hai, {drive['venue']} mein, "
-                f"{drive['slot_time']}. Kya aap attend karenge?")
+        return (f"Namaste {student['name']}, main MIET placement office se bol raha hoon. "
+                f"Aap verify ho gaye hain. Main aapki kya madad kar sakta hoon?")
     return (f"Hello {student['name']}, this is the MIET placement office. "
-            f"The {drive['company']} drive is on {drive['date']}, {drive['venue']}, "
-            f"{drive['slot_time']}. Will you be attending?")
+            f"You are verified. How can I help you today?")
+
+
+def find_outbound_job(conn, phone, window_s=900):
+    """The job that dialled this phone number, if the call is outbound.
+
+    The main app marks a job 'dialled' when the Exotel API accepts the
+    call, seconds before the phone rings. A 'dialled' job for this
+    number, created within the last `window_s` seconds, means the agent
+    called the student (outbound). No such job means the student dialled
+    in (inbound). Phones match on their last 10 digits.
+    Returns the job's drive_id or None.
+    """
+    if conn is None or not phone:
+        return None
+    try:
+        row = conn.execute(
+            "SELECT drive_id FROM outbound_jobs "
+            "WHERE status = 'dialled' AND substr(phone, -10) = ? "
+            "AND created_at >= ? ORDER BY created_at DESC LIMIT 1",
+            (_digits(phone), time.time() - window_s),
+        ).fetchone()
+    except Exception:
+        return None
+    return row[0] if row else None
 
 
 class VoicebotCall:
@@ -550,6 +583,14 @@ class VoicebotCall:
         """Handle the `start` event: create the call record, identify
         the caller, and speak the first greeting."""
         self.stream_id = start_event.get("streamSid") or start_event.get("stream_sid")
+        # Outbound or inbound? A 'dialled' job for this number (created
+        # in the last 15 minutes) means the agent called the student;
+        # otherwise the student dialled in. The drive on the job is the
+        # drive the outbound call is about.
+        outbound_drive = find_outbound_job(self.conn, self.phone)
+        if outbound_drive:
+            self.state.is_outbound = True
+            self.state.drive_id = outbound_drive
         student = None
         if self.phone:
             student = resolve_test_caller(self.phone, STUDENTS)
@@ -562,8 +603,9 @@ class VoicebotCall:
             self.dtmf_stage = "menu"
             self._log_call(student_roll=student["roll_no"],
                            language=self.state.language)
+            drive = next((d for d in DRIVES if d["drive_id"] == self.state.drive_id), DRIVES[0])
             greeting = _personal_greeting(
-                self.state, student, DRIVES[0])
+                self.state, student, drive)
         else:
             self._log_call()
             greeting = reply("greeting", "en")

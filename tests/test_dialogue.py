@@ -9,8 +9,8 @@ DRIVES = load_drives()
 FAQ = load_faq()
 
 
-def new_state(drive_id="cognizant-genc"):
-    return CallState("test-call", drive_id=drive_id)
+def new_state(drive_id="cognizant-genc", is_outbound=False):
+    return CallState("test-call", drive_id=drive_id, is_outbound=is_outbound)
 
 
 def verified_state(roll="2024001", branch="CSE AI ML"):
@@ -331,7 +331,7 @@ def test_outbound_flow_verify_announce_questions_attendance():
     """The outbound flow Khushi specified (3 Dec 2026): verify -> the
     agent announces the latest drive -> the caller asks questions ->
     attendance is asked LAST, never at the start."""
-    state = new_state()
+    state = new_state(is_outbound=True)
     reply, intent, _ = handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
     assert intent == "verify_need_branch"
     reply, intent, _ = handle_turn(state, "CSE AI ML", STUDENTS, DRIVES, FAQ)
@@ -355,7 +355,7 @@ def test_outbound_flow_verify_announce_questions_attendance():
 def test_attendance_no_is_a_decline_not_a_goodbye():
     """Answering the attendance question with 'no' is a decline: the
     drive is noted as not-attending and never retried."""
-    state = _verified_state()
+    state = _verified_state(is_outbound=True)
     reply, intent, _ = handle_turn(state, "thank you", STUDENTS, DRIVES, FAQ)
     assert intent == "ask_attendance"
     reply, intent, _ = handle_turn(state, "No, I won't attend", STUDENTS, DRIVES, FAQ)
@@ -379,6 +379,22 @@ def test_devanagari_hindi_eligibility_understood():
     reply, intent, _ = handle_turn(state, "टीसीएस ड्राइव कब है", STUDENTS, DRIVES, FAQ)
     assert intent == "date", reply
     assert "2026-12-12" in reply
+
+
+def test_inbound_flow_takes_request_no_attendance():
+    """The inbound flow Khushi specified (3 Dec 2026): the student
+    called in, so after verification the agent takes their request —
+    no drive announcement, no attendance question at the end."""
+    state = new_state()  # inbound by default
+    handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
+    reply, intent, _ = handle_turn(state, "CSE AI ML", STUDENTS, DRIVES, FAQ)
+    assert intent == "verified", reply
+    assert "How can I help" in reply
+    assert "Cognizant" not in reply
+    reply, intent, _ = handle_turn(state, "Am I eligible for TCS?", STUDENTS, DRIVES, FAQ)
+    assert intent == "eligibility"
+    reply, intent, _ = handle_turn(state, "thank you", STUDENTS, DRIVES, FAQ)
+    assert intent == "goodbye", reply  # straight to goodbye, no ask_attendance
 
 
 def test_devanagari_branch_verifies():

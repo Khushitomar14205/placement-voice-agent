@@ -424,3 +424,30 @@ def test_passthru_accepts_get(client):
     resp = client.get("/voicebot/passthru?CallSid=vb-test-1&CallStatus=completed")
     assert resp.status_code == 200
     assert resp.json()["ok"] is True
+
+
+def test_find_outbound_job_detects_outbound(tmp_path):
+    """A 'dialled' job for the number (recent) means the agent called
+    the student: outbound. No job, or a stale one, means inbound."""
+    db_path = str(tmp_path / "jobs.db")
+    dbmod.init_db(db_path)
+    conn = dbmod.get_connection(db_path)
+    now = time.time()
+    conn.execute(
+        "INSERT INTO outbound_jobs (job_id, phone, drive_id, call_date, "
+        "student_roll, status, created_at, updated_at) "
+        "VALUES ('j1', '+919999999999', 'tcs-nqt', '2026-12-09', '2024002', "
+        "'dialled', ?, ?)", (now - 60, now - 60))
+    conn.execute(
+        "INSERT INTO outbound_jobs (job_id, phone, drive_id, call_date, "
+        "student_roll, status, created_at, updated_at) "
+        "VALUES ('j2', '+918888888888', 'cognizant-genc', '2026-12-09', "
+        "'2024001', 'dialled', ?, ?)", (now - 3600, now - 3600))
+    conn.commit()
+    assert voicebot.find_outbound_job(conn, "+919999999999") == "tcs-nqt"
+    assert voicebot.find_outbound_job(conn, "919999999999") == "tcs-nqt"
+    assert voicebot.find_outbound_job(conn, "+917777777777") is None
+    assert voicebot.find_outbound_job(conn, "+918888888888") is None  # stale
+    conn.execute("UPDATE outbound_jobs SET status = 'failed' WHERE job_id = 'j1'")
+    conn.commit()
+    assert voicebot.find_outbound_job(conn, "+919999999999") is None
