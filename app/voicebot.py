@@ -315,7 +315,7 @@ def _personal_greeting(state, student, drive):
             f"You are verified. How can I help you today?")
 
 
-def find_outbound_job(conn, phone, window_s=900):
+def find_outbound_job(conn, phone, window_s=300):
     """The job that dialled this phone number, if the call is outbound.
 
     The main app marks a job 'dialled' when the Exotel API accepts the
@@ -323,20 +323,24 @@ def find_outbound_job(conn, phone, window_s=900):
     number, created within the last `window_s` seconds, means the agent
     called the student (outbound). No such job means the student dialled
     in (inbound). Phones match on their last 10 digits.
-    Returns the job's drive_id or None.
+    Returns (job_id, drive_id) or None. The window is short (5 min)
+    and the voicebot marks the job finished when its call ends, so a
+    later inbound call is never mistaken for the outbound one (3 Dec
+    2026: a 'dialled' job stayed 'dialled' forever, so an inbound call
+    minutes after an outbound trigger was announced a drive).
     """
     if conn is None or not phone:
         return None
     try:
         row = conn.execute(
-            "SELECT drive_id FROM outbound_jobs "
+            "SELECT job_id, drive_id FROM outbound_jobs "
             "WHERE status = 'dialled' AND substr(phone, -10) = ? "
             "AND created_at >= ? ORDER BY created_at DESC LIMIT 1",
             (_digits(phone), time.time() - window_s),
         ).fetchone()
     except Exception:
         return None
-    return row[0] if row else None
+    return (row[0], row[1]) if row else None
 
 
 class VoicebotCall:
@@ -381,6 +385,15 @@ class VoicebotCall:
         self.end_event = asyncio.Event()
         self.end_reason = None
         self._speak_task = None
+        # Terminal outcome decided by the last reply, set before the
+        # drain sleep: if the caller hangs up while the final audio is
+        # still playing, stop() must record THIS outcome (a decline
+        # must stay a decline, never become "completed").
+        self.pending_outcome = None
+        # The outbound job this call belongs to (set in start() when a
+        # 'dialled' job matches the number). Marked finished in
+        # _finalise so a later inbound call is not mistaken for it.
+        self.job_id = None
 
     # -- DB helpers ------------------------------------------------------
     def _log_call(self, student_roll=None, language=None):
@@ -396,6 +409,17 @@ class VoicebotCall:
         if self.interrupted_turns and not error:
             error = f"interrupted_turns={self.interrupted_turns}"
         db.update_call(self.conn, self.call_id, outcome=outcome, error=error)
+        if self.job_id:
+            # The outbound call is over: the job is done, so a later
+            # inbound call from the same number is not mistaken for an
+            # outbound one. A decline is recorded as declined (never
+            # re-dialled); anything else is completed.
+            try:
+                db.update_job(self.conn, self.job_id,
+                              status="declined" if outcome == "declined"
+                              else "completed")
+            except Exception:
+                pass
         try:
             self.conn.close()
         except Exception:
@@ -476,14 +500,23 @@ class VoicebotCall:
         if greeting:
             return
         if intent == "goodbye":
+            self.pending_outcome = "completed"
+            # Let the last audio finish playing before the socket
+            # closes, or a short final reply ("Great, see you...") is
+            # cut off and the caller hears nothing (3 Dec 2026).
+            await asyncio.sleep(1.5)
             self._finalise("completed")
             self.end_reason = "goodbye"
             self.end_event.set()
         elif self.state.callback_requested:
+            self.pending_outcome = "callback_requested"
+            await asyncio.sleep(1.5)
             self._finalise("callback_requested")
             self.end_reason = "callback_requested"
             self.end_event.set()
         elif intent == "declined":
+            self.pending_outcome = "declined"
+            await asyncio.sleep(1.5)
             self._finalise("declined")
             self.end_reason = "declined"
             self.end_event.set()
@@ -491,6 +524,7 @@ class VoicebotCall:
     async def _speak_sequence(self, texts, outcome, error=None):
         """Speak several prompts in order (re-prompt, then goodbye),
         then finalise with the given outcome."""
+        self.pending_outcome = outcome
         for text in texts:
             status, _ms = await self.speak(text)
             if status != "done":
@@ -610,10 +644,10 @@ class VoicebotCall:
         # neither, so checking both is safe.
         numbers = [n for n in (self.phone, self.phone_to) if n]
         for number in numbers:
-            outbound_drive = find_outbound_job(self.conn, number)
-            if outbound_drive:
+            found = find_outbound_job(self.conn, number)
+            if found:
+                self.job_id, self.state.drive_id = found
                 self.state.is_outbound = True
-                self.state.drive_id = outbound_drive
                 self.phone = number
                 break
         student = None
@@ -715,7 +749,8 @@ class VoicebotCall:
         if self.ended:
             return
         turns = self.state.turn_no
-        self._finalise("completed" if turns > 0 else "no_answer")
+        self._finalise(self.pending_outcome
+                       or ("completed" if turns > 0 else "no_answer"))
 
 
 # ------------------------------------------------------------ FastAPI app

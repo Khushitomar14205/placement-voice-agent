@@ -444,8 +444,8 @@ def test_find_outbound_job_detects_outbound(tmp_path):
         "VALUES ('j2', '+918888888888', 'cognizant-genc', '2026-12-09', "
         "'2024001', 'dialled', ?, ?)", (now - 3600, now - 3600))
     conn.commit()
-    assert voicebot.find_outbound_job(conn, "+919999999999") == "tcs-nqt"
-    assert voicebot.find_outbound_job(conn, "919999999999") == "tcs-nqt"
+    assert voicebot.find_outbound_job(conn, "+919999999999") == ("j1", "tcs-nqt")
+    assert voicebot.find_outbound_job(conn, "919999999999") == ("j1", "tcs-nqt")
     assert voicebot.find_outbound_job(conn, "+917777777777") is None
     assert voicebot.find_outbound_job(conn, "+918888888888") is None  # stale
     conn.execute("UPDATE outbound_jobs SET status = 'failed' WHERE job_id = 'j1'")
@@ -552,3 +552,11 @@ def test_short_yes_reaches_dialogue(client):
     call = _get_call(db_path, "CA-short-1")
     assert call["turns"][3]["intent"] == "goodbye"
     assert "see you" in call["turns"][3]["agent_text"].lower()
+    # The outbound call is over: its job is finished, so a later
+    # inbound call from the same number is not mistaken for outbound.
+    conn = dbmod.get_connection(db_path)
+    row = conn.execute(
+        "SELECT status FROM outbound_jobs WHERE job_id = 'j-short'").fetchone()
+    assert row[0] == "completed"
+    assert voicebot.find_outbound_job(conn, "+919999999999") is None
+    conn.close()
