@@ -135,6 +135,21 @@ def test_branch_spelled_with_and_matches_cse_aiml():
     assert state.student["name"] == "Ananya Singh"
 
 
+def test_hello_after_opening_greeting_is_not_greeted_again():
+    """Real call, 3 Dec 2026: the agent greeted at pickup, the caller
+    said "Hello.", and the agent greeted AGAIN with the same sentence.
+    Once greeted, a hello goes straight to the verify prompt."""
+    state = new_state()
+    reply, intent, _ = handle_turn(state, "Hello", STUDENTS, DRIVES, FAQ)
+    assert intent == "greeting"
+    state2 = new_state()
+    state2.greeting_spoken = True
+    reply2, intent2, _ = handle_turn(state2, "Hello", STUDENTS, DRIVES, FAQ)
+    assert intent2 == "verify_prompt"
+    assert "Namaste, this is" not in reply2
+    assert "roll number" in reply2.lower()
+
+
 def test_branch_reprompt_hints_how_to_say_it_on_repeat():
     """Real call, 3 Dec 2026: "Yes, Madam." then "See." got the identical
     'tell me your branch' sentence three times. The second ask must say

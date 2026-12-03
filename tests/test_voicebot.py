@@ -179,6 +179,26 @@ def test_spoken_eligibility_reply_chunked(client, monkeypatch):
     assert turn["stt_ms"] > 0 and turn["dialogue_ms"] >= 0
 
 
+def test_hello_after_greeting_goes_to_verification(client):
+    """Real call, 3 Dec 2026: the opening greeting was spoken at pickup,
+    the caller said "Hello.", and the agent greeted AGAIN with the same
+    sentence. End to end, that hello must get the verify prompt."""
+    db_path = voicebot.app.state.db_path
+    voicebot.app.state.stt_client = FakeSTT(["Hello."])
+    with client.websocket_connect("/stream") as ws:
+        _start_call(ws, "vb-test-hello", "+918439901451")
+        _send_utterance(ws)
+        time.sleep(0.6)
+    call = _get_call(db_path, "vb-test-hello")
+    assert call is not None
+    assert len(call["turns"]) == 1
+    turn = call["turns"][0]
+    assert turn["user_text"] == "Hello."
+    assert turn["intent"] == "verify_prompt"
+    assert "Namaste, this is" not in turn["agent_text"]
+    assert "roll number" in turn["agent_text"].lower()
+
+
 def test_hindi_transcription_path(client, monkeypatch):
     """(d) Hindi transcription -> Hindi reply, language recorded as hi."""
     db_path = voicebot.app.state.db_path

@@ -673,7 +673,10 @@ class VoicebotCall:
             greeting = reply("greeting", "en")
         # Greeting streams as a background task so the endpoint keeps
         # reading events; a TTS failure is handled inside _speak_turn
-        # (clean close + logged reason, never silence).
+        # (clean close + logged reason, never silence). Mark it spoken
+        # so a caller "Hello." is not greeted with the same sentence
+        # a second time (real call, 3 Dec 2026).
+        self.state.greeting_spoken = True
         self._speak_task = asyncio.create_task(
             self._speak_turn(greeting, greeting=True))
 

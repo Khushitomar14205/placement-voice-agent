@@ -256,6 +256,12 @@ class CallState:
         self.is_outbound = is_outbound
         self.turn_no = 0
         self.callback_requested = False
+        # True once the voicebot has spoken the opening greeting at
+        # call start. A caller saying "Hello." after that must NOT be
+        # greeted again with the same sentence (real call, 3 Dec 2026:
+        # greeting heard twice). The simulator/DTMF paths never set
+        # this, so their first "Hello." still gets the greeting.
+        self.greeting_spoken = False
         # True while the caller is answering "Would you like a callback?"
         # (the out of scope reply). A yes/no to THAT question must be
         # understood as the answer — not as a new question (real call,
@@ -480,6 +486,11 @@ def handle_turn(state, text, students, drives, faq):
         if state.pending_branch:
             return reply("verify_need_roll", state.language), "verify_need_roll", state.language
         if any(w in low for w in ("namaste", "hello", "hi")) and len(low.strip()) < 12:
+            if state.greeting_spoken:
+                # Already greeted at pickup — repeat the greeting and
+                # the caller hears the same sentence twice. Ask for
+                # verification instead (real call, 3 Dec 2026).
+                return reply("verify_prompt", state.language), "verify_prompt", state.language
             return reply("greeting", state.language), "greeting", state.language
         return reply("verify_prompt", state.language), "verify_prompt", state.language
 
