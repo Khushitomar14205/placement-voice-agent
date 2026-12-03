@@ -92,9 +92,11 @@ listens, and every turn is logged to SQLite." Then cut to the terminal.
 6. Show the terminal output / call log updating with three call IDs.
 
 **If a phone does not answer:** do not re-record the whole segment. Keep the
-no-answer in the video, say "Tester 3 did not pick up — the system logs it
-as no-answer and retries up to two times," and show the retry in the log.
-That is evidence, not a failed take.
+no-answer in the video and say so plainly: "Tester 3 did not pick up — the
+dial is logged as dialled and there is no call record, because the call
+never reached the agent." That is honest evidence of the no-answer case.
+Note: the automatic retry covers a failed dial (the Exotel API rejecting
+the call), not an unanswered phone — the report states this exactly.
 
 ### 2:30–4:00 — English conversation + Hindi conversation (1:30)
 
@@ -145,21 +147,22 @@ subtitles:
 ### 5:00–6:00 — Handled failure (1:00)
 
 **Say:**
-> "Now the failure case. This number will not pick up — watch what the
-> system does."
+> "Now the failure case. I will dial in and say nothing — a good voice
+> agent never goes silent."
 
-**Do on screen:** Trigger one outbound call to a number that will not
-answer. Show: the dial, the no-answer in the log, and the retry — the
-job is retried up to two times (backoff 5 s, then 15 s — see
-`app/outbound.py`), then marked failed with the retry count in the log.
-Then say:
-> "No silent failure, no duplicate calls — the retry is in the log, and
-> an explicit decline is never retried. If the caller says nothing for
-> eight seconds, the agent prompts once and then offers a callback
-> instead of hanging up silently."
+**Do on screen:** Dial the ExoPhone and stay silent. Show: after about
+eight seconds of silence the agent prompts once ("Are you still there?"),
+and if there is still no answer it says goodbye instead of hanging up
+silently. Show the log line for the call in `GET /calls/{call_id}`
+(0 turns, `outcome: failed`, `error: caller_silent`). Then say:
+> "No silent failure — the agent re-prompts, then closes the call
+> gracefully. The automatic retry covers a failed dial (the Exotel API
+> rejecting the call, up to two retries with backoff — see
+> `app/outbound.py`); an unanswered phone is logged as dialled with no
+> call record, and the report states that exactly."
 
-Pick ONE failure for the video; put the other failure modes (Sarvam
-unavailable, wrong roll number) in the report only.
+Pick ONE failure for the video; put the other failure modes (wrong roll
+number, Sarvam unavailable) in the report only.
 
 ### 6:00–7:00 — Call log / traceability + closing (1:00)
 
