@@ -1,7 +1,7 @@
 # Call evidence — 5 calls (TEMPLATE — do not invent)
 
-**Status: IN PROGRESS. Calls 1 and 3 are finalised from real calls
-(12:15 IST and 12:39 IST, 3 Dec 2026). Calls 2, 4 and 5 are still
+**Status: IN PROGRESS. Calls 1, 3 and 4 are finalised from real calls
+(12:15, 12:39 and 12:54 IST, 3 Dec 2026). Calls 2 and 5 are still
 empty — fill them from the SQLite call log (`GET /calls/{call_id}`)
 after the real test calls. Do NOT write a transcript from memory —
 copy it from the log. Do NOT invent a call, a call ID, a duration,
@@ -186,35 +186,52 @@ taken as a decline, not an error.
 
 ## Call 4 — Inbound, out-of-scope + callback
 
+**Status: FINALISED, 3 Dec 2026 — this is the submitted take.**
+
 | Field | Value |
 |---|---|
-| Call ID | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Date / time (IST) | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Channel | Inbound (tester dialled the Twilio number) |
-| Language | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Tester (mock student played) | **[TO FILL AFTER REAL CALLS — do not invent]** (any verified mock student) |
-| Drive | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Duration | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Outcome | **[TO FILL AFTER REAL CALLS — do not invent]** (expected: completed, callback requested) |
-| Retries | **[TO FILL AFTER REAL CALLS — do not invent]** (n/a for inbound) |
-| Errors / fallback used | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Latency per turn (ms) | **[TO FILL AFTER REAL CALLS — do not invent]** |
-| Audio recording | **[TO FILL AFTER REAL CALLS — do not invent]** (file path, or "transcript only") |
+| Call ID | `28bc03f0d67513e5391a9bd2efe31ac3` |
+| Date / time (IST) | Thursday 2026-12-03, 12:54:17–12:55:23 IST |
+| Channel | Inbound (tester dialled the ExoPhone herself; no outbound job — the verified reply is the inbound form, no drive announcement) |
+| Language | English |
+| Tester (mock student played) | Tester 2 as Ananya Singh, roll 2024002, CSE-AI&ML, CGPA 8.50 |
+| Drive | — (no drive discussed; the question was out of scope) |
+| Duration | 67 s (from the call log: started 1796282657.10, ended 1796282723.79) |
+| Outcome | completed |
+| Retries | n/a for inbound (0) |
+| Errors / fallback used | None (`error: null`, 0 interruptions). Clean end to end: the weather question asked BEFORE verification was refused until verification (turn 1); after verification the same question was declined with a callback offer; "Yes." booked the callback (`callback` intent). |
+| Latency per turn (ms) | Total per turn: 2379, 1766, 2981, 2795, 2458. STT 486–671 ms; TTS 1274–2343 ms. All turns inside the ~3 s target. |
+| Audio recording | Transcript only in this repo. Audio was recorded by Exotel (Record=true) — download from Exotel dashboard, Calls > Inbox > this call. `recording_url` is null in the local log because Exotel's status callback cannot reach localhost. |
 
-**Transcript (copy from the log):**
+**Transcript (copied from `GET /calls/28bc03f0d67513e5391a9bd2efe31ac3`):**
 
-> **[TO FILL AFTER REAL CALLS — do not invent]**
+> Agent (opening greeting, spoken at pickup — cached greeting, not a logged turn): "Namaste, this is the MIET placement drive assistant. May I have your roll number and branch, please?"
 >
-> Tester (out-of-scope question, e.g. "What is the weather today?"):
-> **[TO FILL AFTER REAL CALLS — do not invent]**
+> Tester: "How is the weather?"
 >
-> Agent (decline + callback offer): **[TO FILL AFTER REAL CALLS — do not invent]**
+> Agent: "To share your details, I need to verify you first. Please tell me your roll number and branch."
 >
-> Tester (callback yes/no): **[TO FILL AFTER REAL CALLS — do not invent]**
+> Tester: "2024002"
+>
+> Agent: "Thank you, I have your roll number. Now please tell me your branch."
+>
+> Tester: "C A C, A I and M L."
+>
+> Agent: "Thank you Ananya Singh. You are verified. How can I help you? You can ask about eligibility, date, venue, CTC, rounds, or documents."
+>
+> Tester: "How is the weather today?"
+>
+> Agent: "Sorry, I cannot help with that. I can only answer about placement drives. Would you like a callback from the placement office?"
+>
+> Tester: "Yes."
+>
+> Agent: "No problem. I have noted a callback request for you. The placement office will call you back. Is there anything else about the drive I can help with?"
 
 **What this call proves:** out-of-scope questions are declined plainly, no
 answer is invented, and a callback from the placement office is offered
-and logged (`callback_requested` in the call state).
+and logged (`callback` intent). It also proves verification comes first:
+the same weather question asked before verification got the verify
+prompt, not an answer.
 
 ---
 
