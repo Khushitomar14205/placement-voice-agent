@@ -20,6 +20,16 @@ def test_wrong_branch_fails():
     assert verify_caller(STUDENTS, "2024001", "ECE") is None
 
 
+def test_cse_matches_cse_aiml_student_but_not_the_reverse():
+    """Real call, 3 Dec 2026: a CSE-AI&ML caller spelled "C S E" (heard as
+    "See."). Saying just "CSE" verifies them; a pure-CSE student claiming
+    "CSE AI ML" must still fail."""
+    assert verify_caller(STUDENTS, "2024002", "CSE") is not None  # Ananya, CSE-AI&ML
+    assert branches_match("CSE-AI&ML", "CSE") is True
+    assert verify_caller(STUDENTS, "2024003", "CSE AI ML") is None  # Rohan, pure CSE
+    assert branches_match("CSE", "CSE-AI&ML") is False
+
+
 def test_wrong_roll_fails():
     assert verify_caller(STUDENTS, "2024999", "CSE-AI&ML") is None
 

@@ -94,6 +94,12 @@ def extract_branch(text):
     if "आईटी" in text:
         return "IT"
     nospace = re.sub(r"[^a-z]", "", low)
+    if nospace == "see":
+        # STT hears a quickly spelled "C S E" as the word "See."
+        # (real call, 3 Dec 2026: "See." was never matched, so the agent
+        # asked for the branch three times). Only a bare "see" counts —
+        # "let me see" (nospace "letmesee") must NOT match a branch.
+        return "CSE"
     if "aiml" in nospace or ("ai" in low and "ml" in low):
         return "CSE-AI&ML"
     if "ece" in nospace:
@@ -144,6 +150,14 @@ REPLIES = {
         "en": "Thank you, I have your roll number. Now please tell me your branch.",
         "hi": "Dhanyavad, aapka roll number mil gaya hai. Ab kripya apni branch batayein.",
     },
+    "verify_need_branch_hint": {
+        # Second ask onwards: the first ask already failed (usually STT
+        # mangled the branch), so say HOW to say it instead of repeating
+        # the same sentence — a repeated identical question sounds like
+        # a bug to the caller (real call, 3 Dec 2026).
+        "en": "Please tell me your branch — you can spell it out letter by letter, like C S E, I T, or E C E.",
+        "hi": "Kripya apni branch batayein — aap use akshar-akshar karke bol sakte hain, jaise C S E, I T, ya E C E.",
+    },
     "verify_need_roll": {
         "en": "Thank you, I have your branch. Now please tell me your roll number.",
         "hi": "Dhanyavad, aapki branch mil gayi hai. Ab kripya apna roll number batayein.",
@@ -181,6 +195,13 @@ REPLIES = {
     "callback_offer": {
         "en": "No problem. I have noted a callback request for you. The placement office will call you back. Is there anything else about the drive I can help with?",
         "hi": "Koi baat nahi. Maine aapke liye callback request note kar li hai. Placement office aapko wapas call karega. Drive ke baare mein aur kuch poochna hai?",
+    },
+    "callback_declined": {
+        # The caller said no to the callback offer — do NOT fall through
+        # to out of scope and repeat the offer (real call, 3 Dec 2026:
+        # "No." after the offer came back as out of scope a third time).
+        "en": "No problem. Is there anything else about the placement drives I can help with?",
+        "hi": "Koi baat nahi. Placement drives ke baare mein aur kuch poochna hai?",
     },
     "fallback": {
         "en": "Sorry, I did not understand that. Could you please repeat? You can ask about eligibility, date, venue, CTC, rounds, or documents.",
@@ -230,7 +251,17 @@ class CallState:
         self.is_outbound = is_outbound
         self.turn_no = 0
         self.callback_requested = False
+        # True while the caller is answering "Would you like a callback?"
+        # (the out of scope reply). A yes/no to THAT question must be
+        # understood as the answer — not as a new question (real call,
+        # 3 Dec 2026: "No." after the offer fell through to out of scope
+        # and the same long reply played a third time).
+        self.callback_offered = False
         self.declined = False
+        # How many times the branch has been asked for in this call.
+        # The second ask onwards hints HOW to say it (spell it out),
+        # instead of repeating the first sentence verbatim.
+        self.branch_asks = 0
         # Partial verification, remembered across turns: on a real phone
         # call people give the roll number first and the branch next (or
         # the other way round). Forgetting the first half made the agent
@@ -324,8 +355,28 @@ def handle_turn(state, text, students, drives, faq):
         return reply("language_en", "en"), "language_switch", "en"
 
     if "callback" in low or "कॉलबैक" in low:
+        state.callback_offered = False
         state.callback_requested = True
         return reply("callback_offer", state.language), "callback", state.language
+
+    # Answering the callback offer ("Would you like a callback?") from
+    # the out of scope reply. A yes confirms the callback, a no declines
+    # it politely, and any other question clears the offer and gets
+    # answered normally. Checked here, before goodbye/decline/intent
+    # matching, so "no" never falls through to out of scope again.
+    if state.callback_offered and state.verified:
+        words = set(re.findall(r"[a-z]+", low))
+        if (words & {"yes", "yeah", "yep", "ya", "haan", "ha", "sure",
+                     "bilkul", "ok", "okay", "ji"}
+                or "हाँ" in text or "हां" in text or "जरूर" in text):
+            state.callback_offered = False
+            state.callback_requested = True
+            return reply("callback_offer", state.language), "callback", state.language
+        if ("no" in words or "nahi" in words or "nahin" in words
+                or text.strip() == "नहीं"):
+            state.callback_offered = False
+            return reply("callback_declined", state.language), "callback_declined", state.language
+        state.callback_offered = False
 
     # Declining the drive: accept it, log it, never call back about this drive.
     # Checked before the goodbye check so "no, I won't attend, thank you"
@@ -417,6 +468,9 @@ def handle_turn(state, text, students, drives, faq):
             state.pending_branch = None
             return reply("verify_fail", state.language), "verify_fail", state.language
         if state.pending_roll:
+            state.branch_asks += 1
+            if state.branch_asks > 1:
+                return reply("verify_need_branch_hint", state.language), "verify_need_branch", state.language
             return reply("verify_need_branch", state.language), "verify_need_branch", state.language
         if state.pending_branch:
             return reply("verify_need_roll", state.language), "verify_need_roll", state.language
@@ -478,9 +532,15 @@ def handle_turn(state, text, students, drives, faq):
     for item in faq:
         for kw in item.get("keywords", []):
             if kw.lower() in low:
+                if item["id"] == "out_of_scope":
+                    # The FAQ out of scope answer offers a callback too,
+                    # so the caller's yes/no to it must be understood.
+                    state.callback_offered = True
                 key = "answer_hi" if state.language == "hi" else "answer_en"
                 return item[key].format(company=drive["company"], date=drive["date"],
                                         venue=drive["venue"]), item["id"], state.language
 
     # Out of scope: decline plainly, offer a callback. Never invent an answer.
+    # The offer is remembered, so the caller's yes/no to it is understood.
+    state.callback_offered = True
     return reply("out_of_scope", state.language), "out_of_scope", state.language

@@ -2,7 +2,8 @@
 import pytest
 
 from app.data_loader import load_drives, load_faq, load_students
-from app.dialogue import CallState, check_eligibility, detect_language, handle_turn
+from app.dialogue import (CallState, check_eligibility, detect_language,
+                          extract_branch, handle_turn)
 
 STUDENTS = load_students()
 DRIVES = load_drives()
@@ -102,6 +103,68 @@ def test_out_of_scope_declines_and_offers_callback():
     assert intent == "out_of_scope"
     assert "cannot help" in reply.lower()
     assert "callback" in reply.lower()
+
+
+def test_see_means_cse_when_verifying():
+    """Real call, 3 Dec 2026: the caller spelled "C S E" fast and STT
+    heard "See." — the branch was never matched, so the agent asked for
+    it three times. A bare "see" during verification is CSE."""
+    assert extract_branch("See.") == "CSE"
+    assert extract_branch("let me see") is None
+    state = new_state()
+    handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
+    assert state.pending_roll == "2024002"
+    reply, intent, _ = handle_turn(state, "See.", STUDENTS, DRIVES, FAQ)
+    assert state.verified, reply
+    assert state.student["name"] == "Ananya Singh"
+
+
+def test_branch_reprompt_hints_how_to_say_it_on_repeat():
+    """Real call, 3 Dec 2026: "Yes, Madam." then "See." got the identical
+    'tell me your branch' sentence three times. The second ask must say
+    HOW to say the branch instead of repeating the first sentence."""
+    state = new_state()
+    reply1, intent1, _ = handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
+    assert intent1 == "verify_need_branch"
+    assert "letter by letter" not in reply1.lower()
+    reply2, intent2, _ = handle_turn(state, "Yes, Madam.", STUDENTS, DRIVES, FAQ)
+    assert intent2 == "verify_need_branch"
+    assert "letter by letter" in reply2.lower()
+    assert reply2 != reply1
+
+
+def test_callback_no_after_offer_is_understood():
+    """Real call, 3 Dec 2026: after the out of scope reply offered a
+    callback, the caller's "No." fell through to out of scope again and
+    the same long reply played a third time. "No" must decline the offer."""
+    state = verified_state()
+    handle_turn(state, "What is the weather today?", STUDENTS, DRIVES, FAQ)
+    assert state.callback_offered
+    reply, intent, _ = handle_turn(state, "No.", STUDENTS, DRIVES, FAQ)
+    assert intent == "callback_declined"
+    assert "cannot help" not in reply.lower()
+    assert not state.callback_offered
+
+
+def test_callback_yes_after_offer_confirms():
+    state = verified_state()
+    handle_turn(state, "What is the weather today?", STUDENTS, DRIVES, FAQ)
+    reply, intent, _ = handle_turn(state, "Yes, please.", STUDENTS, DRIVES, FAQ)
+    assert intent == "callback"
+    assert state.callback_requested
+    assert not state.callback_offered
+
+
+def test_callback_offer_cleared_by_a_real_question():
+    """After the offer, a normal drive question is answered normally —
+    and a later "No." is no longer treated as an answer to the offer."""
+    state = verified_state()
+    handle_turn(state, "What is the weather today?", STUDENTS, DRIVES, FAQ)
+    reply, intent, _ = handle_turn(state, "What is the CTC?", STUDENTS, DRIVES, FAQ)
+    assert intent == "ctc"
+    assert not state.callback_offered
+    _, intent2, _ = handle_turn(state, "No.", STUDENTS, DRIVES, FAQ)
+    assert intent2 == "out_of_scope"
 
 
 def test_silence_prompts_again():

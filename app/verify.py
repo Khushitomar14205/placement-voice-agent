@@ -20,7 +20,14 @@ def branches_match(a, b):
     if na == nb:
         return True
     # "cse aiml" should match "cse ai ml" (with/without the '&' split).
-    return na.replace(" ", "") == nb.replace(" ", "")
+    if na.replace(" ", "") == nb.replace(" ", ""):
+        return True
+    # A caller saying just "CSE" for a CSE-AI&ML student is the same
+    # department family (real call, 3 Dec 2026: "See." = spelled-out
+    # "C S E" from a CSE-AI&ML caller). The student's branch starting
+    # with the given branch matches — but NOT the other way round: a
+    # pure-CSE student claiming "CSE AI ML" must still fail.
+    return na.startswith(nb)
 
 
 def verify_caller(students, roll_no, branch):
