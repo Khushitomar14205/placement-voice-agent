@@ -136,6 +136,24 @@ def resolve_test_caller(phone, students, mapping=None):
     return None
 
 
+def _exotel_from_number(phone):
+    """Format a phone number the way Exotel's flow-connect API wants it.
+
+    Exotel's doc for this endpoint: for mobile numbers, prefix the 10
+    digits with a 0 (e.g. 09052161119). E.164 (+91...) and bare
+    country-code (91...) forms both return 400 'Bad or missing
+    parameters' (code 34001) — seen on real calls, 3 Dec 2026. The
+    newer Voice AI docs say E.164, but this cluster enforces the
+    0-prefixed form.
+    """
+    digits = "".join(ch for ch in (phone or "") if ch.isdigit())
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    if len(digits) == 10:
+        return "0" + digits
+    return digits
+
+
 def flow_url():
     """The Exotel Flow URL used as `Url` in outbound API calls.
 
@@ -459,12 +477,12 @@ async def dial_one_exotel(semaphore, conn, job, students_by_phone, http_post=Non
                     db.update_job(conn, job_id, status="dry_run")
                     return job_id, "dry_run"
                 post = http_post or httpx.post
-                # Exotel rejects numbers with a leading "+" (digits only,
-                # country code included) and rejects a localhost
+                # Exotel's flow-connect API wants From as 0 + 10 digits
+                # (see _exotel_from_number) and rejects a localhost
                 # StatusCallback it can never reach — both caused HTTP
                 # 400 on the global host on 3 Dec 2026.
                 data = {
-                    "From": job["phone"].lstrip("+"),
+                    "From": _exotel_from_number(job["phone"]),
                     "CallerId": config.EXOTEL_EXOPHONE.lstrip("+"),
                     # Url = the Exotel Flow that controls the call.
                     # The flow's Passthru applet points at our

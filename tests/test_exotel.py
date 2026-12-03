@@ -229,7 +229,7 @@ def test_exotel_outbound_request_shape_and_400_body(tmp_path, monkeypatch):
     assert results == [(job_id, "failed")]
     assert seen["url"] == "https://api.in.exotel.com/v1/Accounts/test-sid/Calls/connect"
     assert seen["auth"] == ("test-key", "test-token")
-    assert seen["data"]["From"] == "918439901451"  # no leading '+'
+    assert seen["data"]["From"] == "08439901451"  # 0 + 10 digits, not E.164
     assert seen["data"]["CallerId"] == "08040270112"
     assert "StatusCallback" not in seen["data"]  # localhost is unreachable
     conn = db.get_connection(db_path)
