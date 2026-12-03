@@ -580,3 +580,60 @@ def test_short_yes_reaches_dialogue(client):
     assert row[0] == "completed"
     assert voicebot.find_outbound_job(conn, "+919999999999") is None
     conn.close()
+
+
+def test_silence_frames_do_not_reset_idle_timer(tmp_path):
+    """Silence must NOT refresh the idle timer: Exotel streams audio
+    continuously, so refreshing `last_activity` on every chunk meant
+    the 8 s silence re-prompt never fired on a live call (real
+    silence call, 3 Dec 2026: 60 s, 0 turns, no re-prompt). Only
+    speech frames move the timer."""
+    import asyncio
+
+    db_path = str(tmp_path / "idle.db")
+    dbmod.init_db(db_path)
+
+    async def _run():
+        async def _send(event):
+            pass
+
+        call = voicebot.VoicebotCall(
+            "vb-test-idle", "+919999999999", _send,
+            FakeSTT([]), FakeTTS(), db_path=db_path)
+        call.last_activity = 1000.0
+        # 2 s of pure silence frames: the timer must not move.
+        await call.on_media(
+            base64.b64encode(b"\x00" * 6400).decode("ascii"))
+        assert call.last_activity == 1000.0
+        # 0.2 s of speech: the timer must move to now.
+        await call.on_media(
+            base64.b64encode(make_pcm(0.2)).decode("ascii"))
+        assert call.last_activity > 1000.0
+        return call
+
+    asyncio.run(_run())
+
+
+def test_passthru_unknown_status_keeps_outcome(client):
+    """An unrecognised Exotel status in /voicebot/passthru must NOT
+    rewrite the call outcome: it used to default to "completed" and
+    overwrite e.g. a "no_answer" (real silence call, 3 Dec 2026).
+    The recording URL is still saved when present."""
+    db_path = voicebot.app.state.db_path
+    with client.websocket_connect("/stream") as ws:
+        _start_call(ws, "CA-passthru-1", "+919999999999")
+        ws.send_json({"event": "stop"})
+        time.sleep(0.3)
+    before = _get_call(db_path, "CA-passthru-1")
+    assert before["outcome"] == "no_answer"  # 0 turns, hung up
+    resp = client.post("/voicebot/passthru", params={
+        "CallSid": "CA-passthru-1", "CallStatus": "ringing",
+        "RecordingUrl": "https://example.com/rec.mp3"})
+    assert resp.status_code == 200
+    after = _get_call(db_path, "CA-passthru-1")
+    assert after["outcome"] == "no_answer"
+    assert after["recording_url"] == "https://example.com/rec.mp3"
+    # A recognised status still applies.
+    client.post("/voicebot/passthru", params={
+        "CallSid": "CA-passthru-1", "CallStatus": "completed"})
+    assert _get_call(db_path, "CA-passthru-1")["outcome"] == "completed"

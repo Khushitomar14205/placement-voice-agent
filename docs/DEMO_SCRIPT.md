@@ -21,7 +21,10 @@ timestamp and transcript in the video must come from the real call log
 
 ## Setup (do before pressing record)
 
-1. Both servers running on the laptop: voicebot on port 8001
+1. Pull the latest code first (`git pull`, then `git log --oneline -1` —
+   the silence fix must be live before you record the failure shot),
+   and restart both servers after pulling.
+2. Both servers running on the laptop: voicebot on port 8001
    (`python -m uvicorn app.voicebot:app --host 0.0.0.0 --port 8001`) and
    main app on port 8000 (`python -m uvicorn app.twilio_app:app --host
    0.0.0.0 --port 8000`). Check `http://localhost:8001/health` returns

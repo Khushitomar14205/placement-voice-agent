@@ -682,8 +682,14 @@ class VoicebotCall:
 
     async def on_media(self, payload_b64):
         """One incoming audio chunk: buffer it, watch for barge-in and
-        for the end of the utterance."""
-        self.last_activity = time.time()
+        for the end of the utterance.
+
+        The idle timer (`last_activity`, used by `check_idle` for the
+        silence re-prompt) moves ONLY on speech frames. Exotel streams
+        audio continuously, so refreshing it on every chunk — silence
+        included — meant the 8 s silence re-prompt never fired on a
+        live call (real silence call, 3 Dec 2026: 60 s, 0 turns, no
+        re-prompt)."""
         try:
             pcm = base64.b64decode(payload_b64)
         except Exception:
@@ -695,8 +701,12 @@ class VoicebotCall:
             # calls, 2 Dec 2026: interrupted_turns 6-11 per call). Feed
             # the frames through the VAD and interrupt only once it has
             # seen enough speech (same 300 ms bar as a real utterance).
+            heard_speech = False
             for i in range(0, len(pcm), FRAME_BYTES):
-                self.vad.feed(pcm[i: i + FRAME_BYTES])
+                if self.vad.feed(pcm[i: i + FRAME_BYTES]):
+                    heard_speech = True
+            if heard_speech:
+                self.last_activity = time.time()
             self.buffer.extend(pcm)
             self.buffer_seconds += len(pcm) / 2 / SAMPLE_RATE
             # While no speech has been seen, old noise is useless —
@@ -713,8 +723,12 @@ class VoicebotCall:
             pcm = pcm[: len(pcm) - (len(pcm) % FRAME_BYTES)]
         self.buffer.extend(pcm)
         self.buffer_seconds += len(pcm) / 2 / SAMPLE_RATE
+        heard_speech = False
         for i in range(0, len(pcm), FRAME_BYTES):
-            self.vad.feed(pcm[i: i + FRAME_BYTES])
+            if self.vad.feed(pcm[i: i + FRAME_BYTES]):
+                heard_speech = True
+        if heard_speech:
+            self.last_activity = time.time()
         if self.vad.utterance_complete():
             # Short answers ("yes", "no") count: the utterance bar is
             # 100 ms, not the 300 ms barge-in bar.
@@ -850,10 +864,19 @@ async def voicebot_passthru(request: Request):
                "no-answer": "no_answer", "busy": "no_answer",
                "canceled": "failed", "cancelled": "failed"}
     if call_id:
-        conn = db.get_connection()
+        # Same DB as the stream endpoint (app.state.db_path in tests,
+        # the default path in production) — a bare get_connection()
+        # here used to write to the default DB even in tests.
+        db_path = getattr(request.app.state, "db_path", None)
+        conn = db.get_connection(db_path)
         try:
+            # Only a recognised status touches the outcome: an
+            # unrecognised one must NOT overwrite what the voicebot
+            # itself logged (an unknown status used to default to
+            # "completed" and rewrite e.g. a "no_answer" — real call,
+            # 3 Dec 2026). The recording URL is saved whenever present.
             db.update_call(conn, call_id,
-                           outcome=mapping.get(status, "completed"),
+                           outcome=mapping.get(status),
                            recording_url=recording_url)
         finally:
             conn.close()
