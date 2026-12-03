@@ -255,25 +255,15 @@ def _drive_answer(state, drive, intent):
     lang = state.language
     company = drive["company"]
     if intent == "eligibility":
+        # Just yes or no — no branch/CGPA details (Khushi, 3 Dec 2026).
         ok, branch_ok, cgpa_ok = check_eligibility(state.student, drive)
         if lang == "hi":
             if ok:
-                return (f"Ji {state.student['name']}, aap {company} ke liye eligible hain. "
-                        f"Aapki branch {state.student['branch']} aur CGPA {state.student['cgpa']} "
-                        f"hai, aur zaroorat {drive['eligibility_cgpa']} CGPA ki hai.")
-            if not branch_ok:
-                return f"Maaf kijiye, {company} ke liye aapki branch {state.student['branch']} eligible nahi hai. Eligible branches: {drive['eligibility_branch']}."
-            return (f"Maaf kijiye, {company} ke liye aapki CGPA {state.student['cgpa']} hai, "
-                    f"aur zaroorat {drive['eligibility_cgpa']} ki hai.")
+                return f"Ji {state.student['name']}, aap {company} ke liye eligible hain."
+            return f"Maaf kijiye, aap {company} ke liye eligible nahi hain."
         if ok:
-            return (f"Yes {state.student['name']}, you are eligible for {company}. "
-                    f"Your branch is {state.student['branch']} and CGPA is {state.student['cgpa']}, "
-                    f"and the requirement is {drive['eligibility_cgpa']} CGPA.")
-        if not branch_ok:
-            return (f"Sorry, your branch {state.student['branch']} is not eligible for {company}. "
-                    f"Eligible branches are: {drive['eligibility_branch']}.")
-        return (f"Sorry, your CGPA is {state.student['cgpa']} and {company} "
-                f"needs {drive['eligibility_cgpa']} CGPA.")
+            return f"Yes {state.student['name']}, you are eligible for {company}."
+        return f"Sorry, you are not eligible for {company}."
     fields = {
         "date": ("date", "slot_time"),
         "venue": ("venue", None),
@@ -349,11 +339,21 @@ def handle_turn(state, text, students, drives, faq):
         state.declined = True
         return reply("declined", state.language), "declined", state.language
 
+    # A bare "no" to the attendance question is a decline too — a
+    # one-word answer must not fall through to out of scope.
+    if state.attendance_asked and state.verified:
+        words = set(re.findall(r"[a-z]+", low))
+        if ("no" in words or "nahi" in words or "nahin" in words
+                or text.strip() == "नहीं"):
+            state.declined = True
+            return reply("declined", state.language), "declined", state.language
+
     # Answering the attendance question with "yes": confirm and close.
     # Outbound only — inbound calls never ask about attendance.
     if state.attendance_asked and state.verified and state.is_outbound:
         words = set(re.findall(r"[a-z]+", low))
-        if (words & {"yes", "haan", "ha", "sure", "bilkul"}
+        if (words & {"yes", "yeah", "yep", "ya", "haan", "ha", "sure",
+                     "bilkul", "ok", "okay", "ji"}
                 or any(p in low for p in ("will attend", "attend karunga",
                                           "attend karungi", "aaunga", "aaungi"))
                 or "हाँ" in text or "हां" in text or "जरूर" in text):

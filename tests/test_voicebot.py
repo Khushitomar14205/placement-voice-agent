@@ -517,3 +517,38 @@ def test_nested_start_event_inbound_takes_request(client):
     assert call["turns"][1]["intent"] == "verified"
     assert "How can I help" in call["turns"][1]["agent_text"]
     assert "Cognizant" not in call["turns"][1]["agent_text"]
+
+
+def test_short_yes_reaches_dialogue(client):
+    """A short 'yes' (~200 ms) to the attendance question must still
+    be heard: the utterance bar is 100 ms, not the 300 ms barge-in
+    bar (3 Dec 2026: 'yes' got no reply at all)."""
+    db_path = voicebot.app.state.db_path
+    conn = dbmod.get_connection(db_path)
+    now = time.time()
+    conn.execute(
+        "INSERT INTO outbound_jobs (job_id, phone, drive_id, call_date, "
+        "student_roll, status, created_at, updated_at) "
+        "VALUES ('j-short', '+919999999999', 'cognizant-genc', '2026-12-09', "
+        "'2024002', 'dialled', ?, ?)", (now - 60, now - 60))
+    conn.commit()
+    conn.close()
+    voicebot.app.state.stt_client = FakeSTT(
+        ["2024002", "CSE AI ML", "thank you", "yes"])
+    with client.websocket_connect("/stream") as ws:
+        _start_call_nested(ws, "CA-short-1", "+918040270112", "+919999999999")
+        _send_utterance(ws)
+        ws.receive_json()  # verify_need_branch media
+        time.sleep(0.6)
+        _send_utterance(ws)
+        ws.receive_json()  # verified media
+        time.sleep(0.6)
+        _send_utterance(ws)
+        ws.receive_json()  # ask_attendance media
+        time.sleep(0.6)
+        _send_utterance(ws, speech_seconds=0.2)  # a quick "yes"
+        ws.receive_json()  # attendance_yes media
+        time.sleep(0.8)
+    call = _get_call(db_path, "CA-short-1")
+    assert call["turns"][3]["intent"] == "goodbye"
+    assert "see you" in call["turns"][3]["agent_text"].lower()

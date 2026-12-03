@@ -82,6 +82,14 @@ CHUNK_MAX_BYTES = 100 * 1024      # Exotel: max 100 KB per media message
 SILENCE_END_MS = 700              # silence that ends one utterance
 SILENCE_RMS_THRESHOLD = 400       # int16 RMS above this counts as speech
 MIN_SPEECH_FRAMES = 15            # < 300 ms of speech is treated as noise
+                                  # for barge-in (a reply must not be cut
+                                  # by line noise or a short "hmm")
+MIN_UTTERANCE_FRAMES = 5          # < 100 ms is treated as noise for a
+                                  # whole utterance — but a short "yes"
+                                  # (~200 ms) must still reach the
+                                  # dialogue, or the call goes silent
+                                  # (3 Dec 2026: "yes" to the attendance
+                                  # question got no reply at all)
 MAX_UTTERANCE_S = 15              # force-process a very long utterance
 NO_INPUT_MS = 8000                # no audio after a reply -> re-prompt once
 VOICEBOT_TOKEN = os.getenv("VOICEBOT_TOKEN", "")
@@ -188,8 +196,11 @@ class VoiceActivityDetector:
     def utterance_complete(self):
         return self.speech_seen and self.silence_ms >= self.silence_end_ms
 
-    def has_enough_speech(self):
-        return self.speech_frames >= MIN_SPEECH_FRAMES
+    def has_enough_speech(self, frames=None):
+        """Enough speech frames. Default is the barge-in bar (300 ms);
+        pass MIN_UTTERANCE_FRAMES for the lower utterance bar."""
+        return self.speech_frames >= (
+            frames if frames is not None else MIN_SPEECH_FRAMES)
 
     def reset(self):
         self.speech_frames = 0
@@ -666,7 +677,9 @@ class VoicebotCall:
         for i in range(0, len(pcm), FRAME_BYTES):
             self.vad.feed(pcm[i: i + FRAME_BYTES])
         if self.vad.utterance_complete():
-            if self.vad.has_enough_speech():
+            # Short answers ("yes", "no") count: the utterance bar is
+            # 100 ms, not the 300 ms barge-in bar.
+            if self.vad.has_enough_speech(MIN_UTTERANCE_FRAMES):
                 await self._process_utterance()
             else:
                 # Noise blip, not speech: drop it and keep listening.

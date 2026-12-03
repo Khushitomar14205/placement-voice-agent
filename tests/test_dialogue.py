@@ -285,8 +285,8 @@ def test_not_eligible_girl_for_cognizant():
     assert state.student["name"] == "Sara Khan"
     reply, intent, _ = handle_turn(state, "Am I eligible for Cognizant?", STUDENTS, DRIVES, FAQ)
     assert intent == "eligibility"
-    assert "not eligible" in reply.lower()
-    assert "ece" in reply.lower()
+    # Just yes or no — no branch/CGPA details (Khushi, 3 Dec 2026).
+    assert reply == "Sorry, you are not eligible for Cognizant."
 
 
 def test_bare_drive_question_answers_date():
@@ -361,6 +361,39 @@ def test_attendance_no_is_a_decline_not_a_goodbye():
     reply, intent, _ = handle_turn(state, "No, I won't attend", STUDENTS, DRIVES, FAQ)
     assert intent == "declined", reply
     assert state.declined
+
+
+def test_eligibility_answer_is_just_yes_or_no():
+    """Khushi (3 Dec 2026): 'am I eligible?' must answer only yes or
+    no — no branch/CGPA details."""
+    state = _verified_state()
+    reply, intent, _ = handle_turn(state, "Am I eligible for TCS?", STUDENTS, DRIVES, FAQ)
+    assert intent == "eligibility"
+    assert reply == "Yes Ananya Singh, you are eligible for TCS."
+    state = new_state()
+    handle_turn(state, "2024034", STUDENTS, DRIVES, FAQ)
+    reply, intent, _ = handle_turn(state, "ECE", STUDENTS, DRIVES, FAQ)
+    assert intent == "verified"
+    reply, intent, _ = handle_turn(state, "Am I eligible for Cognizant?", STUDENTS, DRIVES, FAQ)
+    assert reply == "Sorry, you are not eligible for Cognizant."
+
+
+def test_attendance_short_answers():
+    """Short answers to 'will you be attending?' — 'yeah', 'okay',
+    'ji' count as yes; a bare 'no' counts as a decline, not out of
+    scope."""
+    for yes in ("yeah", "okay", "ji", "yep"):
+        state = _verified_state(is_outbound=True)
+        handle_turn(state, "thank you", STUDENTS, DRIVES, FAQ)
+        reply, intent, _ = handle_turn(state, yes, STUDENTS, DRIVES, FAQ)
+        assert intent == "goodbye", (yes, intent, reply)
+        assert "see you" in reply.lower()
+    for no in ("no", "nahi"):
+        state = _verified_state(is_outbound=True)
+        handle_turn(state, "thank you", STUDENTS, DRIVES, FAQ)
+        reply, intent, _ = handle_turn(state, no, STUDENTS, DRIVES, FAQ)
+        assert intent == "declined", (no, intent, reply)
+        assert state.declined
 
 
 def test_devanagari_hindi_eligibility_understood():
