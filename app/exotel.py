@@ -163,7 +163,10 @@ def flow_url():
     """
     if config.EXOTEL_FLOW_URL:
         return config.EXOTEL_FLOW_URL
-    return f"https://my.exotel.com/{config.EXOTEL_SID}/exoml/start_voice/{config.EXOTEL_APP_ID}"
+    # http (not https): every Exotel doc example shows the flow URL as
+    # http://my.exotel.com/... — the https form was still 400 (34001)
+    # on 3 Dec 2026 with everything else fixed.
+    return f"http://my.exotel.com/{config.EXOTEL_SID}/exoml/start_voice/{config.EXOTEL_APP_ID}"
 
 
 # ------------------------------------------------------- ExoML helpers ---
@@ -493,7 +496,6 @@ async def dial_one_exotel(semaphore, conn, job, students_by_phone, http_post=Non
                     # Consent-only (see docs/DEMO_SCRIPT.md). The
                     # recording URL arrives in /exotel/status.
                     "Record": "true",
-                    "RecordingChannels": "single",
                     "TimeLimit": 600,
                     "CustomField": job_id,
                 }
