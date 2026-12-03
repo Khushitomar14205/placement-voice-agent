@@ -29,26 +29,27 @@ or an outcome.**
 
 ## Call 1 — Outbound, English
 
-**Status: FILLED from the call log, 3 Dec 2026. Turns 1–5 are the clean
-evidence; turn 6 is a known bug (fixed after the call) — trim the
-submitted recording before turn 6.**
+**Status: FINALISED, 3 Dec 2026 — this is the submitted take. An earlier
+take (`15a86bdf`, 91 s, 12:05 IST) had a turn-6 bug (Devanagari "ओके।"
+not recognised as yes) and was replaced by this clean re-take after the
+fix (commit `f685155`).**
 
 | Field | Value |
 |---|---|
-| Call ID | `15a86bdf29fc85ba2696aa939ef21ac3` |
-| Date / time (IST) | Thursday 2026-12-03, 12:05:25–12:06:56 IST |
+| Call ID | `8b3837a5d88b4c7acfb1abb8ab0a1ac3` |
+| Date / time (IST) | Thursday 2026-12-03, 12:15:42–12:17:16 IST |
 | Channel | Outbound (Exotel Voicebot, triggered by `POST /exotel/outbound`, Cognizant drive; job dialled the tester's number) |
-| Language | English, with one question in Hindi (turn 4) |
+| Language | English, with Hindi/Hinglish questions (turns 4–7) |
 | Tester (mock student played) | Tester 2 as Ananya Singh, roll 2024002, CSE-AI&ML, CGPA 8.50 |
 | Drive | Cognizant GenC, 2026-12-09, MIET Meerut — Main Auditorium, CTC 4.50 LPA |
-| Duration | 91 s (from the call log: started 1796279725.30, ended 1796279816.25) |
+| Duration | 93 s (from the call log: started 1796280342.84, ended 1796280436.22) |
 | Outcome | completed |
 | Retries | 0 |
-| Errors / fallback used | None in the log (`error: null`, 0 interruptions). Turn 6 is a dialogue bug, not a failure: the tester answered the attendance question with "ओके।" (Devanagari) and the agent did not recognise it as yes — fell through to out of scope. Fixed after the call (commit `f685155`, Devanagari yes/no). |
-| Latency per turn (ms) | Total per turn: 1898, 4878, 1862, 2479, 2101, 541. STT 472–651 ms; TTS 1210–4279 ms (longest is the verified drive announcement, turn 2). Q&A turns are inside the ~3 s target. |
+| Errors / fallback used | None (`error: null`, 0 interruptions). Clean end to end: verification first try, attendance confirmed with Devanagari "ओके।" (the fix from `f685155` working live), goodbye in Hindi. |
+| Latency per turn (ms) | Total per turn: 1800, 4389, 1807, 2178, 2299, 2321, 2097. STT 414–551 ms; TTS 1257–3848 ms (longest is the verified drive announcement, turn 2). Q&A turns are inside the ~3 s target. |
 | Audio recording | Transcript only in this repo. Audio was recorded by Exotel (Record=true on the outbound call) — download from Exotel dashboard, Calls > Inbox > this call. `recording_url` is null in the local log because Exotel's status callback cannot reach localhost. |
 
-**Transcript (copied from `GET /calls/15a86bdf29fc85ba2696aa939ef21ac3`):**
+**Transcript (copied from `GET /calls/8b3837a5d88b4c7acfb1abb8ab0a1ac3`):**
 
 > Agent (opening greeting, spoken at pickup — cached greeting, not a logged turn): "Namaste, this is the MIET placement drive assistant. May I have your roll number and branch, please?"
 >
@@ -56,7 +57,7 @@ submitted recording before turn 6.**
 >
 > Agent: "Thank you, I have your roll number. Now please tell me your branch."
 >
-> Tester: "CSE AI and ML."
+> Tester: "C A C A I and M L."
 >
 > Agent: "Thank you Ananya Singh. You are verified. The next drive is Cognizant, GenC AI and Analytics, on 2026-12-09, 9:00 AM - 1:00 PM, at MIET Meerut - Main Auditorium. CTC is 4.50 LPA. You can ask me if you are eligible, or about rounds and documents."
 >
@@ -64,7 +65,11 @@ submitted recording before turn 6.**
 >
 > Agent: "Yes Ananya Singh, you are eligible for Cognizant."
 >
-> Tester: "Kya kya documents laane honge?"
+> Tester: "Kitne rounds honge?"
+>
+> Agent: "Cognizant ke rounds hain: Aptitude test, Technical interview, HR interview."
+>
+> Tester: "व्हाट ऑल डॉक्यूमेंट्स आई नीड टू ब्रिंग?"
 >
 > Agent: "Cognizant ke liye ye documents layein: Resume, College ID, 2 passport photos, Marksheets."
 >
@@ -72,15 +77,15 @@ submitted recording before turn 6.**
 >
 > Agent: "Jaane se pehle — kya aap 2026-12-09 ko Cognizant drive mein attend karenge?"
 >
-> Tester (turn 6 — trim the recording before this): "ओके।"
+> Tester: "ओके।"
 >
-> Agent (turn 6 — known bug, fixed after the call): "Maaf kijiye, isme main madad nahi kar sakta. Main sirf placement drives ke baare mein bata sakta hoon — eligibility, date, venue, CTC, rounds, aur documents. Kya aap placement office se callback chahte hain?"
+> Agent: "Bahut achha, 2026-12-09 ko Cognizant drive mein milte hain. All the best. Alvida."
 
 **What this call proves:** outbound call works; verification by roll + branch
-before any personal detail; the drive is announced by the agent; eligibility
-and documents answered in the same call, including a Hindi question answered
-in Hindi; attendance asked last. The final turn is excluded from the
-submitted cut (see note above).
+before any personal detail (first try, even with STT hearing "CSE" as
+"CACA"); the drive is announced by the agent; eligibility, rounds and
+documents answered in the same call, including Hindi questions answered in
+Hindi; attendance asked last and confirmed with a Devanagari "ओके।".
 
 ---
 
