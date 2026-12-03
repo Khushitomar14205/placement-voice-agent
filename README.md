@@ -1,178 +1,221 @@
-# Placement Drive Assistant — Phone Voice Agent (AIML Hiring Challenge)
+# Placement Drive Assistant – AI-Powered Voice Agent
 
-A phone voice agent for **MIET Meerut final-year students**. It reminds
-eligible students about a company drive (outbound) and answers their
-questions when they call in (inbound) — in English and Hindi/Hinglish.
+A bilingual (English and Hindi/Hinglish) phone voice agent for the **MIET, Meerut placement office**. It calls students about upcoming company drives and answers their questions, and it takes inbound calls from students after verifying them.
 
-**All data is MOCK.** Fictional students, drives, and phone numbers
-(`+91 98XXXXXXXX`). No real student data, no real keys, no payment details.
+> **Status: working prototype, not production-ready.** It runs on mock data only and was demonstrated on an Exotel trial account. See [Limitations](#limitations).
 
-## What it does
+![tests](https://img.shields.io/badge/pytest-96%20passing-brightgreen) ![python](https://img.shields.io/badge/python-3.x-blue) ![data](https://img.shields.io/badge/data-mock%20only-lightgrey)
 
-- **Outbound:** trigger from a CSV / API, 5 calls in parallel, personalised
-  greeting, max 2 retries, **no duplicate calls** (SQLite UNIQUE on
-  phone + drive + date), and questions answered in the same call.
-- **Inbound:** the caller is verified by **roll number + branch** before
-  ANY personal detail is shared. Then it answers from the mock data:
-  eligibility, date, venue, CTC, rounds, documents, dress code, mock
-  interview reschedule, result date, who to contact. Out-of-scope
-  questions are declined plainly and a callback is offered.
-- **Every call:** English and Hindi in the same call, memory within the
-  call (name, drive, language), replies in about 3 seconds, and graceful
-  handling of silence, hang-ups, and errors. A call **never goes silent**:
-  if Sarvam or Gemini fails, Twilio `<Say>` speaks the same reply.
+---
 
-## Architecture in plain words
+## Features
 
-1. Twilio rings the student (or the student rings us) and listens with
-   `<Gather input="speech">`. Twilio turns speech into text for us.
-2. Our FastAPI app gets that text and runs a **rule-based dialogue
-   engine** (`app/dialogue.py`). It is a set of if/else rules over the
-   mock CSVs — fast (<100 ms), deterministic, and explainable in an
-   interview. Gemini is optional, only for open questions, with a
-   2.5-second timeout and a rule-based fallback.
-3. The reply is spoken with **Sarvam Bulbul TTS** (Hindi + English),
-   saved as an mp3, and played back with Twilio `<Play>`. If Sarvam
-   is slow or down, Twilio `<Say>` speaks the reply instead.
-4. **Everything is logged to SQLite** (`data/placement.db`): call ID,
-   stage timestamps, transcript (user + agent), outcome, retries,
-   errors, and latency per stage (dialogue / TTS / total).
-   Search it at `GET /calls` and `GET /calls/{call_id}`.
+- **Outbound calls** announcing company drives: date, venue, documents and slots.
+- **Inbound calls** where the student verifies with **roll number + branch** (both must match before personal details are shared).
+- Answers questions on **eligibility, date, venue, CTC, interview rounds and documents** (12 FAQs in English and Hindi).
+- **Out-of-scope questions** are declined clearly, with a callback offer.
+- **Context memory** for caller, drive and language across the whole call.
+- **Rule-based dialogue engine** – deterministic, runs in under 0.1 ms in-process.
+- **Barge-in** (needs 300 ms of sustained speech) and silence handling.
+- **DTMF keypad fallback** through Exotel, using the same dialogue engine.
+- **Traceability:** SQLite stores transcripts, outcomes, timestamps, errors, retries and per-stage latency, exposed through read APIs.
 
-Full diagram + scaling plan: `docs/ARCHITECTURE.md`.
+## Architecture
 
-## Setup in 10 steps
+```
+Exotel Voicebot (AgentStream)
+        │  bidirectional WebSocket · raw PCM, 8 kHz
+        ▼
+FastAPI service (app/voicebot.py, port 8001, via ngrok)
+        │
+   Voice Activity Detection  (~700 ms silence, 15 s utterance cap)
+        │
+   Sarvam Saaras v4 (STT)
+        │
+   Rule-based dialogue engine (app/dialogue.py)
+        │
+   Sarvam Bulbul v4-flash (TTS)  ──►  raw PCM back to Exotel for playback
+        │
+   SQLite call log  ──►  GET /calls, GET /calls/{call_id}
+```
 
-1. `python3 -m venv .venv && source .venv/bin/activate`
-2. `pip install -r requirements.txt`
-3. `cp .env.example .env` — leave keys empty for now; the simulator works without them.
-4. `python scripts/seed_db.py` — creates the database, prints mock counts.
-5. `python -m pytest -q` — all tests should pass.
-6. `bash run.sh` — or `uvicorn app.twilio_app:app --port 8000`.
-7. Open `http://localhost:8000/simulator` — try Hello → `roll 2024001 branch CSE AI ML` → `Am I eligible for Cognizant?` → `Mujhe venue batayein`.
-8. `curl http://localhost:8000/health` — should return `{"status": "ok", ...}`.
-9. Dry-run outbound: `python scripts/trigger_outbound.py --drive-id cognizant-genc` — with no Twilio keys it logs jobs as `dry_run` and dials nothing.
-10. Load test: `python scripts/load_test.py --n 50` (then `--n 100`).
+- Two greetings are **pre-synthesised at startup**; the first greeting reached the caller in 1.9 s.
+- **DTMF fallback** goes through Exotel's keypad flow into the same dialogue engine.
+- **Twilio** code exists in the repository but has **never been used for a live call**.
+- **Gemini** is optional and is **not used in Version 1**; it is never used for eligibility, dates or CTC.
 
-## Test WITH a real phone (Twilio + ngrok)
+More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-1. Create a **free Twilio trial** (no card): 75 voice minutes, 30 days,
-   calls only to **verified numbers (max 5)**. Verify your friends'
-   numbers in the Twilio console first, with their consent.
-2. Put `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`
-   in `.env`. Never commit `.env` (it is in `.gitignore`).
-3. `ngrok http 8000` and set `PUBLIC_BASE_URL=https://<your-ngrok-url>`
-   in `.env`, then restart the server.
-4. In Twilio, set the phone number's voice webhook to
-   `https://<your-ngrok-url>/voice/inbound` and the status callback to
-   `https://<your-ngrok-url>/voice/status`.
-5. Call the Twilio number (inbound) or run the trigger (outbound).
-   For Sarvam TTS, add `SARVAM_API_KEY` (₹100 free credits on signup).
-   For Gemini, add `GEMINI_API_KEY` (free tier) — optional, never required.
+## Outbound engineering
 
-## Test WITH a real phone (Exotel — the live path)
+- Trigger: `POST /exotel/outbound`
+- `asyncio.Semaphore(5)` limits parallel dialing.
+- A SQLite `UNIQUE` constraint blocks duplicate phone + drive + date combinations.
+- Failed API dials retry twice, with 5 s and 15 s backoff.
+- Unanswered phones are **not** retried.
 
-Twilio's console Buy-a-number page errors on this account, so Exotel
-is the live telephony path and Twilio stays as fallback in the code.
-Exotel trial: 500 credits, 7 days, one trial ExoPhone assigned
-automatically, outbound only to **verified users**.
+## Repository structure
 
-1. Sign up at exotel.com (free trial, no card), verify your number by
-   missed call. Dashboard -> **Phone Numbers / Virtual Numbers** shows
-   your trial ExoPhone and the account PIN.
-2. Add testers: **Manage -> Co-workers and Groups -> INVITE** (name,
-   email, phone, role User). Each tester verifies by missed call to
-   Exotel's verification number + answering Exotel's verification
-   call back. No account creation and no charge for them. Inbound
-   callers from unverified numbers are asked for the account PIN first.
-3. Dashboard -> **API Credentials**: copy `EXOTEL_SID`, `EXOTEL_API_KEY`,
-   `EXOTEL_API_TOKEN` into `.env`, plus `EXOTEL_EXOPHONE` and
-   `EXOTEL_APP_ID` (the App Bazaar flow id, e.g. `1407732`). Never
-   commit `.env`. Give keys via the secure entry, never in chat.
-4. `ngrok http 8000`, set `PUBLIC_BASE_URL` in `.env`, restart
-   (see `docs/NGROK_SETUP.md`).
-5. In App Bazaar, open your flow ('mietstudent1 Landing Flow') and
-   set its **Passthru applet URL** to
-   `https://<your-ngrok-url>/exotel/inbound`. The flow's own URL is
-   what outbound API calls use as `Url` (see `app/exotel.py`).
-6. Testers map to mock students **locally only**: copy
-   `data/test_mapping.example.json` to `data/test_mapping.json` and
-   fill in their real phones -> mock student ids (e.g. `S001`).
-   `data/test_mapping.json` is git-ignored and must never be committed.
-   With no mapping file, the agent falls back to asking for roll +
-   branch like any other caller. Real numbers never go in
-   `students.csv`, `drives.csv`, or git.
-7. Dial: `curl -X POST http://localhost:8000/exotel/outbound -d
-   '{"phone": "+91...", "drive_id": "cognizant-genc"}'` — with no
-   Exotel keys it logs `dry_run` and dials nothing.
+```
+app/
+  voicebot.py        Exotel AgentStream WebSocket service (live voice path)
+  twilio_app.py      FastAPI app and Twilio webhooks (fallback; never used live)
+  exotel.py          Exotel adapter
+  dialogue.py        Rule-based dialogue engine
+  verify.py          Roll number + branch verification
+  speech.py          Sarvam STT / TTS
+  outbound.py        Parallel dialing, deduplication, retries
+  db.py              SQLite access
+  data_loader.py     Loads mock data
+data/
+  students.csv       Mock students (fictional)
+  drives.csv         Mock placement drives (fictional)
+  faq.json           FAQs in English and Hindi
+  outbound_list.csv  Example outbound trigger list
+  test_mapping.example.json   Template for a local phone mapping
+docs/                ARCHITECTURE.md, NGROK_SETUP.md
+scripts/             seed_db.py, trigger_outbound.py, load_test.py
+static/              simulator.html (browser simulator)
+tests/               pytest suite (dialogue, verification, dedup, outbound, Exotel)
+.env.example         Environment template (no real keys)
+requirements.txt
+run.sh
+```
 
-**Exotel is DTMF, not speech.** ExoML `<Gather>` collects key presses
-only — it has no speech input like Twilio's `<Gather input="speech">`.
-So on Exotel the caller presses 1 for English / 2 for Hindi, keys
-their 7-digit roll, presses 1-4 for branch, then 1-6 for a question
-(1 eligibility, 2 date, 3 venue, 4 CTC, 5 rounds, 6 documents,
-0 callback, 9 goodbye). The digits are translated to the same
-sentences `app/dialogue.py` understands, so both providers run the
-exact same dialogue engine and the exact same eligibility code.
-Recording: Exotel `Record=true` on outbound calls (consent-only);
-the recording URL arrives in `POST /exotel/status` and is stored on
-the call record.
+## Getting started
 
-## Files
+```bash
+git clone https://github.com/Khushitomar14205/placement-voice-agent.git
+cd placement-voice-agent
 
-| Path | What it is |
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+cp .env.example .env        # then fill in keys; the app runs without keys in dry-run mode
+python scripts/seed_db.py   # creates the SQLite database from the mock data
+```
+
+### Run
+
+```bash
+bash run.sh
+# or
+uvicorn app.twilio_app:app --port 8000
+```
+
+- Browser simulator: <http://localhost:8000/simulator>
+- Health check: `curl http://localhost:8000/health`
+- Live Exotel voice service: `app/voicebot.py` on port 8001 (exposed with ngrok).
+
+### Trigger an outbound campaign (dry run)
+
+```bash
+python scripts/trigger_outbound.py --drive-id cognizant-genc
+```
+
+### Real phone testing
+
+1. Expose the service: `ngrok http 8000` (use the matching port for the voicebot service).
+2. Set `PUBLIC_BASE_URL` in `.env` to the ngrok URL.
+3. Configure the webhook / Voicebot URL in Exotel (or Twilio).
+
+Full steps: [`docs/NGROK_SETUP.md`](docs/NGROK_SETUP.md).
+
+## Configuration
+
+Set these in `.env` (git-ignored; copy from `.env.example`):
+
+| Variable | Purpose |
 |---|---|
-| `app/twilio_app.py` | FastAPI app: voice webhooks, simulator API, call-log API, trigger |
-| `app/exotel.py` | Exotel adapter: ExoML webhooks (DTMF), outbound via Exotel API, test mapping |
-| `app/dialogue.py` | Rule-based dialogue: language, verification, intents, eligibility |
-| `app/verify.py` | Roll no. + branch verification |
-| `app/speech.py` | Sarvam STT/TTS with timeout + Twilio `<Say>` fallback |
-| `app/outbound.py` | Parallel dialling (Semaphore 5), dedup, retries |
-| `app/db.py` | SQLite: calls, turns, outbound_jobs + search |
-| `app/data_loader.py` | Loads the mock CSVs / FAQ |
-| `data/students.csv` | 30 mock students |
-| `data/drives.csv` | 6 mock drives (Cognizant, TCS, Infosys, Wipro, Accenture, HCLTech) |
-| `data/faq.json` | 12 Q&As, each in English + Hindi |
-| `data/outbound_list.csv` | Example trigger list: 5 students, Cognizant drive |
-| `data/test_mapping.example.json` | Shape of the local-only phone -> mock student mapping |
-| `docs/NGROK_SETUP.md` | Expose localhost with ngrok (free tier) + webhook checklist |
-| `scripts/seed_db.py`, `scripts/trigger_outbound.py`, `scripts/load_test.py` | Seed, trigger, load test |
-| `tests/` | pytest: dialogue, verification, dedup, outbound, exotel |
-| `static/simulator.html` | Browser simulator (no phone needed) |
-| `docs/ARCHITECTURE.md` | Diagram, latency budget, failure table, scaling plan |
+| `EXOTEL_SID`, `EXOTEL_API_KEY`, `EXOTEL_API_TOKEN` | Exotel credentials |
+| `EXOTEL_EXOPHONE`, `EXOTEL_APP_ID` | Exotel number and app/flow |
+| `SARVAM_API_KEY` | Sarvam STT / TTS |
+| `PUBLIC_BASE_URL` | Public (ngrok) URL for webhooks |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` | Twilio fallback (never used live) |
+| `GEMINI_API_KEY` | Optional; not used in Version 1 |
 
-## API quick reference
+**Never commit `.env`.** Only `.env.example` belongs in the repository.
 
-- `GET /health` — status + which providers are configured
-- `GET /simulator` — browser simulator page
-- `POST /api/simulate/turn` — `{"text": "...", "drive_id": "cognizant-genc"}` → reply + intent + latency
-- `POST /trigger/outbound` — `{"drive_id": "cognizant-genc"}` → jobs created / skipped
-- `POST /exotel/inbound`, `POST /exotel/turn`, `POST /exotel/status` — Exotel ExoML webhooks (DTMF)
-- `POST /exotel/outbound` — `{"phone": "+91...", "drive_id": "cognizant-genc"}` → one Exotel call (dry-run without keys)
-- `GET /calls?outcome=&phone=` and `GET /calls/{call_id}` — searchable call log
-- `POST /voice/inbound`, `POST /voice/outbound`, `POST /voice/turn`, `POST /voice/status` — Twilio webhooks
+## API
 
-## Scaling plan (summary)
+| Endpoint | Description |
+|---|---|
+| `POST /exotel/outbound` | Trigger outbound drive calls |
+| `GET /calls` | List logged calls |
+| `GET /calls/{call_id}` | Transcript, outcome, timestamps, errors, retries and per-stage latency for one call |
+| `GET /health` | Health check |
 
-Now: 5 parallel outbound calls, one worker, SQLite. To 10,000 outbound:
-queue + workers, dedup stays in the DB, Twilio subaccounts / more
-numbers. To 1,000 simultaneous inbound: multiple FastAPI workers,
-Postgres instead of SQLite, cache repeated TTS audio, circuit-breaker
-to `<Say>` if Sarvam is slow. Details + bottleneck in
-`docs/ARCHITECTURE.md` and `load_test_results.json`.
+## Testing
 
-## Limitations (honest)
+```bash
+python -m pytest -q
+```
 
-- Gather turn-taking only: no barge-in, no full-duplex Media Streams yet
-  (documented next step in `docs/ARCHITECTURE.md`).
-- Twilio trial: verified numbers only, 75 minutes, 30 days.
-- Mock data only. No DLT registration, no production compliance.
-- Gemini is never used for eligibility, dates, or CTC — those answers
-  always come from the rule-based engine and the mock data.
+96 pytest tests pass. Beyond the unit tests, the system was exercised with five real phone calls on 3 December 2026 and an HTTP load simulator.
 
-## Compliance
+## Measured results
 
-- Mock data only; no real student records.
-- Trial accounts call only verified numbers, with consent.
-- No payment details anywhere; keys live only in `.env` (git-ignored).
-- No Vapi / Retell / Bland — the core is our own FastAPI + Twilio + Sarvam code.
+**Real calls (Calls 1–4, 24 turns, Exotel trial):**
+
+| Metric | Value |
+|---|---|
+| Median turn latency | 2,243 ms |
+| Min / max | 499 ms / 4,389 ms |
+| Turns within ≈3 s | 22 of 24 |
+| STT (approx.) | 0.4–0.9 s |
+| TTS (approx.) | 1.2–2.9 s |
+| Dialogue engine | < 0.1 ms |
+
+**HTTP load simulator** (`python scripts/load_test.py --n 100`; no telephony and no Sarvam involved):
+
+| Concurrent users | p50 | p95 |
+|---|---:|---:|
+| 1 | ~50 ms | – |
+| 10 | 291 ms | – |
+| 20 | 462 ms | – |
+| 50 | ~1.2–1.4 s | ~2.2–2.4 s |
+| 100 | 2,632 ms | 4,863 ms |
+
+At N=100: 0 errors, 18.7 turns/s. The measured bottleneck is the SQLite single-writer lock; WAL mode with `synchronous=NORMAL` cut N=100 p95 from about 6.9 s to about 4.4 s in an earlier run. The ≈3 s target holds to around 20 concurrent callers in the simulator.
+
+## Known defects found in testing
+
+Both were found in the evidence calls and fixed in code afterwards.
+
+- **Call 2:** the trigger phone was entered with angle brackets (`+91<…>`), so the outbound lookup failed and the call was treated as inbound.
+- **Call 5:** the 8-second silence re-prompt did not fire because incoming audio chunks reset the idle timer.
+
+## Cost
+
+Sarvam: STT ₹0.49/min (billed per second), Bulbul v4-flash TTS ₹2.00 per 1,000 characters. Measured cost is about ₹0.13 per spoken turn, so a 7-turn call is about ₹0.91 (Sarvam only). Exotel telephony charges are additional and not included.
+
+## Security and compliance
+
+- Mock data only: fictional students and drives, no real phone numbers.
+- Test calls were made only to a consenting friend on an Exotel-verified number.
+- Roll number and branch must both match before personal details are shared.
+- No payment information is handled.
+- API keys live only in `.env` (git-ignored).
+- **Not production-compliant:** no TRAI DLT registration. Real deployment would also need a privacy notice, a do-not-call list and human handover.
+
+## Limitations
+
+- The spoken path is proven only on the Exotel trial, from one laptop behind ngrok.
+- Twilio has never been tested live.
+- The load test is simulator-only.
+- Unanswered calls are not retried.
+- Mock data only.
+
+## Roadmap (proposed, not implemented)
+
+- Re-record calls confirming the Call 2 and Call 5 fixes.
+- PostgreSQL or an asynchronous log writer to remove the SQLite bottleneck.
+- Durable queue with workers and multiple ExoPhones for large outbound campaigns.
+- TTS response caching and a circuit breaker that falls back to DTMF when Sarvam is slow.
+- Latency monitoring with an alert if p95 exceeds 3 s.
+- Full-duplex streaming, human handover and DLT compliance.
+
+## Author
+
+**Khushi Tomar** – Final-year B.Tech CSE (AI & ML), MIET, Meerut
+Built for the AIML Hiring Challenge.
