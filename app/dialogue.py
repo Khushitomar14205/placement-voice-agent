@@ -82,6 +82,17 @@ def extract_branch(text):
     code needed the letters joined up, so a spelled-out branch was
     never heard (second real call, 2 Dec 2026)."""
     low = (text or "").lower()
+    # Devanagari branch names (STT returns Devanagari on a Hindi call).
+    if "एआई" in text and "सीएसई" in text:
+        return "CSE-AI&ML"
+    if "ईसीई" in text:
+        return "ECE"
+    if "आईओटी" in text:
+        return "IOT"
+    if "सीएसई" in text:
+        return "CSE"
+    if "आईटी" in text:
+        return "IT"
     nospace = re.sub(r"[^a-z]", "", low)
     if "aiml" in nospace or ("ai" in low and "ml" in low):
         return "CSE-AI&ML"
@@ -96,7 +107,19 @@ def extract_branch(text):
     return None
 
 
+# Devanagari company names (STT returns Devanagari on a Hindi call).
+_DEVANAGARI_COMPANIES = {
+    "टीसीएस": "tcs", "कॉग्निजेंट": "cognizant", "इन्फोसिस": "infosys",
+    "विप्रो": "wipro", "एक्सेंचर": "accenture", "एचसीएल": "hcltech",
+}
+
+
 def extract_company(text, drives):
+    for dev, key in _DEVANAGARI_COMPANIES.items():
+        if dev in (text or ""):
+            for d in drives:
+                if d["company"].lower().split()[0] == key:
+                    return d
     low = (text or "").lower()
     for d in drives:
         if d["company"].lower().split()[0] in low:
@@ -128,8 +151,20 @@ REPLIES = {
         "hi": "Maaf kijiye, yeh roll number aur branch hamare record se match nahi hua. Kripya dobara check karke batayein, ya main placement office se callback arrange kar sakta hoon.",
     },
     "verified": {
-        "en": "Thank you {name}. You are verified. You can ask about eligibility, date, venue, CTC, rounds, documents, or mock interview. Which company drive are you asking about?",
-        "hi": "Dhanyavad {name}. Aap verify ho gaye hain. Aap eligibility, date, venue, CTC, rounds, documents, ya mock interview ke baare mein pooch sakte hain. Aap kis company ke drive ke baare mein pooch rahe hain?",
+        # Outbound calls announce the drive — the agent must NOT ask the
+        # caller for queries ("which company?") after verification. It
+        # tells them about the latest approaching drive, answers their
+        # questions, and asks about attendance only at the end.
+        "en": "Thank you {name}. You are verified. The next drive is {company}, {role}, on {date}, {slot_time}, at {venue}. CTC is {ctc} LPA. You can ask me if you are eligible, or about rounds and documents.",
+        "hi": "Dhanyavad {name}. Aap verify ho gaye hain. Agla drive {company}, {role}, {date} ko hai, {slot_time}, {venue} mein. CTC {ctc} LPA hai. Aap eligibility, rounds ya documents ke baare mein pooch sakte hain.",
+    },
+    "ask_attendance": {
+        "en": "Before I go — will you be attending the {company} drive on {date}?",
+        "hi": "Jaane se pehle — kya aap {date} ko {company} drive mein attend karenge?",
+    },
+    "attendance_yes": {
+        "en": "Great, see you at the {company} drive on {date}. All the best. Goodbye.",
+        "hi": "Bahut achha, {date} ko {company} drive mein milte hain. All the best. Alvida.",
     },
     "out_of_scope": {
         "en": "Sorry, I cannot help with that. I can only answer about placement drives — eligibility, date, venue, CTC, rounds, and documents. Would you like a callback from the placement office?",
@@ -141,7 +176,7 @@ REPLIES = {
     },
     "fallback": {
         "en": "Sorry, I did not understand that. Could you please repeat? You can ask about eligibility, date, venue, CTC, rounds, or documents.",
-        "hi": "Maaf kijiye, main samajh nahi payi. Kripya dobara boliye? Aap eligibility, date, venue, CTC, rounds, ya documents ke baare mein pooch sakte hain.",
+        "hi": "Maaf kijiye, main samajh nahi paya. Kripya dobara boliye? Aap eligibility, date, venue, CTC, rounds, ya documents ke baare mein pooch sakte hain.",
     },
     "silence": {
         "en": "Hello, are you still there? Please tell me your question about the placement drive, or say callback if you would like the placement office to call you back.",
@@ -189,6 +224,9 @@ class CallState:
         # repeat the same question forever (first real call, 2 Dec 2026).
         self.pending_roll = None
         self.pending_branch = None
+        # Attendance is asked once, at the end of the call (when the
+        # caller says thank you / goodbye) — never at the start.
+        self.attendance_asked = False
 
 
 def check_eligibility(student, drive):
@@ -282,7 +320,7 @@ def handle_turn(state, text, students, drives, faq):
         state.language = "en"
         return reply("language_en", "en"), "language_switch", "en"
 
-    if "callback" in low:
+    if "callback" in low or "कॉलबैक" in low:
         state.callback_requested = True
         return reply("callback_offer", state.language), "callback", state.language
 
@@ -292,12 +330,33 @@ def handle_turn(state, text, students, drives, faq):
     decline_phrases = ("won't attend", "will not attend", "can't attend",
                        "cannot attend", "not attending", "cannot come",
                        "can't come", "won't come", "will not come",
-                       "nahi aa", "attend nahi", "not attend")
+                       "nahi aa", "attend nahi", "not attend",
+                       "नहीं आ", "अटेंड नहीं")
     if any(p in low for p in decline_phrases) and state.verified:
         state.declined = True
         return reply("declined", state.language), "declined", state.language
 
-    if any(w in low for w in ("goodbye", "bye", "alvida", "dhanyavad", "thank you", "shukriya")) and state.verified:
+    # Answering the attendance question with "yes": confirm and close.
+    if state.attendance_asked and state.verified:
+        words = set(re.findall(r"[a-z]+", low))
+        if (words & {"yes", "haan", "ha", "sure", "bilkul"}
+                or any(p in low for p in ("will attend", "attend karunga",
+                                          "attend karungi", "aaunga", "aaungi"))
+                or "हाँ" in text or "हां" in text or "जरूर" in text):
+            drive = find_drive(drives, state.drive_id) if state.drive_id else drives[0]
+            return reply("attendance_yes", state.language,
+                         company=drive["company"], date=drive["date"]), "goodbye", state.language
+
+    # Goodbye: ask about attendance first (once), then say goodbye.
+    # The attendance question comes LAST — after the drive announcement
+    # and the caller's questions, never at the start of the call.
+    if any(w in low for w in ("goodbye", "bye", "alvida", "dhanyavad", "thank you", "shukriya",
+                            "अलविदा", "धन्यवाद", "शुक्रिया")) and state.verified:
+        if not state.attendance_asked and not state.declined:
+            state.attendance_asked = True
+            drive = find_drive(drives, state.drive_id) if state.drive_id else drives[0]
+            return reply("ask_attendance", state.language,
+                         company=drive["company"], date=drive["date"]), "ask_attendance", state.language
         return reply("goodbye", state.language), "goodbye", state.language
 
     # Remember which company the caller is asking about.
@@ -323,7 +382,16 @@ def handle_turn(state, text, students, drives, faq):
                 state.student = student
                 state.pending_roll = None
                 state.pending_branch = None
-                return reply("verified", state.language, name=student["name"]), "verified", state.language
+                # Announce the latest approaching drive right away (the
+                # outbound flow: verify -> tell about the drive -> answer
+                # questions -> attendance last). Default is the earliest
+                # drive; a company named earlier in the call wins.
+                drive = find_drive(drives, state.drive_id) if state.drive_id else drives[0]
+                state.drive_id = drive["drive_id"]
+                return reply("verified", state.language, name=student["name"],
+                             company=drive["company"], role=drive["role"],
+                             date=drive["date"], slot_time=drive["slot_time"],
+                             venue=drive["venue"], ctc=drive["ctc_lpa"]), "verified", state.language
             state.pending_roll = None
             state.pending_branch = None
             return reply("verify_fail", state.language), "verify_fail", state.language
@@ -341,28 +409,35 @@ def handle_turn(state, text, students, drives, faq):
         drive = drives[0]
 
     intent = None
-    if any(w in low for w in ("eligib", "yogya", "can i apply", "am i eligible")):
+    if any(w in low for w in ("eligib", "yogya", "can i apply", "am i eligible",
+                            "एलिजिबल", "योग्य")):
         intent = "eligibility"
-    elif any(w in low for w in ("mock", "reschedul", "postpone")):
+    elif any(w in low for w in ("mock", "reschedul", "postpone", "मॉक")):
         intent = "mock"
-    elif any(w in low for w in ("document", "bring", "kagaz", "resume", "photo")):
+    elif any(w in low for w in ("document", "bring", "kagaz", "resume", "photo",
+                               "डॉक्यूमेंट", "दस्तावेज", "कागज", "कागज़")):
         intent = "documents"
-    elif any(w in low for w in ("dress", "wear", "pehna", "formal")):
+    elif any(w in low for w in ("dress", "wear", "pehna", "formal", "ड्रेस")):
         intent = "dress"
-    elif any(w in low for w in ("ctc", "salary", "package", "pagar", "stipend")):
+    elif any(w in low for w in ("ctc", "salary", "package", "pagar", "stipend",
+                               "सीटीसी", "सैलरी")):
         intent = "ctc"
-    elif any(w in low for w in ("round", "selection process", "interview process", "test pattern")):
+    elif any(w in low for w in ("round", "selection process", "interview process", "test pattern",
+                               "राउंड")):
         intent = "rounds"
-    elif any(w in low for w in ("venue", "where", "kahan", "location", "hall", "auditorium")):
+    elif any(w in low for w in ("venue", "where", "kahan", "location", "hall", "auditorium",
+                               "कहाँ", "कहां", "स्थान")):
         intent = "venue"
-    elif any(w in low for w in ("result", "when will result", "result kab")):
+    elif any(w in low for w in ("result", "when will result", "result kab", "रिजल्ट")):
         intent = "result"
-    elif any(w in low for w in ("contact", "tpo", "placement office", "phone number", "call the office")):
+    elif any(w in low for w in ("contact", "tpo", "placement office", "phone number", "call the office",
+                               "प्लेसमेंट")):
         intent = "contact"
-    elif any(w in low for w in ("when", "date", "kab", "tarikh", "slot", "timing", "time", "baje")):
+    elif any(w in low for w in ("when", "date", "kab", "tarikh", "slot", "timing", "time", "baje",
+                               "कब", "तारीख")):
         intent = "date"
-    elif "drive" in low:
-        # "What is the TCS drive?" / "Tell me about the TCS drive" —
+    elif "drive" in low or "ड्राइव" in low:
+        # "What is the TCS drive?" / "टीसीएस ड्राइव क्या है" —
         # no specific aspect named, so the date is the useful answer.
         intent = "date"
 

@@ -314,4 +314,77 @@ def test_hindi_replies_use_masculine_first_person():
     for t in texts:
         assert "sakti" not in t, t
         assert "karungi" not in t, t
+        assert "payi" not in t, t  # "samajh nahi payi" was the same bug
     assert "kar sakta" in reply("out_of_scope", "hi")
+
+
+def _verified_state(**kwargs):
+    """A state verified as Ananya Singh (2024002, CSE-AI&ML)."""
+    state = new_state(**kwargs)
+    handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
+    handle_turn(state, "CSE AI ML", STUDENTS, DRIVES, FAQ)
+    assert state.verified
+    return state
+
+
+def test_outbound_flow_verify_announce_questions_attendance():
+    """The outbound flow Khushi specified (3 Dec 2026): verify -> the
+    agent announces the latest drive -> the caller asks questions ->
+    attendance is asked LAST, never at the start."""
+    state = new_state()
+    reply, intent, _ = handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
+    assert intent == "verify_need_branch"
+    reply, intent, _ = handle_turn(state, "CSE AI ML", STUDENTS, DRIVES, FAQ)
+    assert intent == "verified", reply
+    assert "Cognizant" in reply and "2026-12-09" in reply
+    assert "Which company" not in reply
+    # Caller asks questions; the agent answers, it does not ask back.
+    reply, intent, _ = handle_turn(state, "Am I eligible for TCS?", STUDENTS, DRIVES, FAQ)
+    assert intent == "eligibility"
+    assert "eligible" in reply.lower()
+    # Caller wraps up: attendance is asked before goodbye.
+    reply, intent, _ = handle_turn(state, "thank you", STUDENTS, DRIVES, FAQ)
+    assert intent == "ask_attendance", reply
+    assert "attending" in reply.lower()
+    # "Yes" confirms and closes the call (intent goodbye).
+    reply, intent, _ = handle_turn(state, "yes", STUDENTS, DRIVES, FAQ)
+    assert intent == "goodbye", reply
+    assert "see you" in reply.lower()
+
+
+def test_attendance_no_is_a_decline_not_a_goodbye():
+    """Answering the attendance question with 'no' is a decline: the
+    drive is noted as not-attending and never retried."""
+    state = _verified_state()
+    reply, intent, _ = handle_turn(state, "thank you", STUDENTS, DRIVES, FAQ)
+    assert intent == "ask_attendance"
+    reply, intent, _ = handle_turn(state, "No, I won't attend", STUDENTS, DRIVES, FAQ)
+    assert intent == "declined", reply
+    assert state.declined
+
+
+def test_devanagari_hindi_eligibility_understood():
+    """Khushi's real question (3 Dec 2026): 'kya m tcs drive ke lie
+    eligible hoon' spoken in Hindi came back from STT in Devanagari
+    and was refused as out of scope. The engine must understand
+    Devanagari keywords and company names too."""
+    state = _verified_state()
+    for q in ("क्या मैं टीसीएस ड्राइव के लिए एलिजिबल हूँ",
+              "टीसीएस ड्राइव के लिए एलिजिबल हूँ क्या",
+              "kya m tcs drive ke lie eligible hoon"):
+        reply, intent, _ = handle_turn(state, q, STUDENTS, DRIVES, FAQ)
+        assert intent == "eligibility", (q, intent, reply)
+        assert "TCS" in reply
+        assert "eligible" in reply.lower()
+    reply, intent, _ = handle_turn(state, "टीसीएस ड्राइव कब है", STUDENTS, DRIVES, FAQ)
+    assert intent == "date", reply
+    assert "2026-12-12" in reply
+
+
+def test_devanagari_branch_verifies():
+    """Branch given in Devanagari verifies the same student."""
+    state = new_state()
+    handle_turn(state, "2024002", STUDENTS, DRIVES, FAQ)
+    reply, intent, _ = handle_turn(state, "सीएसई एआई एमएल", STUDENTS, DRIVES, FAQ)
+    assert intent == "verified", reply
+    assert state.student["name"] == "Ananya Singh"
